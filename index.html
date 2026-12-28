@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b0e" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="SATISFY — a first-person-style mobile factory builder. Explore an alien frontier, mine resources, connect machines with conveyors and automate a Smart Plating orbital shipment." />
+    <title>SATISFY — Mobile Factory Builder</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23070b0e'/%3E%3Cpath d='M32 8 56 32 32 56 8 32Z' fill='%23ff7a1a'/%3E%3Cpath d='M32 20 44 32 32 44 20 32Z' fill='%23ffb05e'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene" aria-label="SATISFY game world"></canvas>
+      <div id="vignette"></div>
+      <div id="world-labels" aria-hidden="true"></div>
+
+      <!-- ============================= HUD ============================= -->
+      <div id="hud">
+        <div class="hud-left">
+          <div class="brand-row"><span class="brand-mark"></span>HEXAFOLD <b>// PIONEER 04</b></div>
+          <div id="objective-card" class="hud-panel">
+            <div class="obj-head">
+              <span class="obj-step" id="obj-step">OBJECTIVE 1/7</span>
+              <span class="obj-tag" id="obj-tag">PHASE I</span>
+            </div>
+            <div class="obj-title" id="obj-title">Place a Miner</div>
+            <div class="obj-desc" id="obj-desc">Open BUILD, pick MINER and place it on a glowing resource node.</div>
+            <div class="obj-progress-row">
+              <div class="obj-bar"><i id="obj-bar-fill"></i></div>
+              <span id="obj-count">0 / 1</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div id="power-chip" title="Power grid">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5h6L9 22l9-12h-6.2L13 2Z"/></svg>
+            <span id="power-text">0 / 120 MW</span>
+          </div>
+          <div class="hud-buttons">
+            <button id="inventory-btn" class="hud-btn" type="button" aria-label="Open inventory">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1.5 12h-17L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 12h6"/></svg>
+              <span>PACK</span>
+            </button>
+            <button id="menu-btn" class="hud-btn square" type="button" aria-label="Open system menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="resource-strip" aria-label="Key resources"></div>
+      </div>
+
+      <!-- ============================= BUILD MODE CHROME ============================= -->
+      <div id="build-reticle" aria-hidden="true">
+        <i class="rt-c tl"></i><i class="rt-c tr"></i><i class="rt-c bl"></i><i class="rt-c br"></i>
+        <span class="rt-dot"></span>
+      </div>
+      <div id="reticle-reason" aria-live="polite"></div>
+
+      <div id="build-banner" class="hud-panel">
+        <div class="bb-tag" id="build-tag">BUILD MODE</div>
+        <div class="bb-title" id="build-title">MINER MK.1</div>
+        <div class="bb-hint" id="build-hint">Place on a glowing resource node</div>
+      </div>
+
+      <!-- ============================= TOUCH CONTROLS ============================= -->
+      <div id="joystick" class="game-control" aria-label="Move">
+        <div class="joy-ring">
+          <i class="joy-tick up"></i><i class="joy-tick right"></i><i class="joy-tick down"></i><i class="joy-tick left"></i>
+        </div>
+        <div class="joy-knob" id="joy-knob">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>
+        </div>
+        <span id="joy-label">MOVE</span>
+      </div>
+
+      <div id="explore-buttons" class="game-control">
+        <button id="jump-btn" type="button" aria-label="Jump">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          <span>JUMP</span>
+        </button>
+        <button id="build-btn" type="button" aria-label="Open build mode">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4.2 4.2 0 0 0-5.6 5.4L3 17.8V21h3.2l6.1-6.1a4.2 4.2 0 0 0 5.4-5.6l-2.6 2.6-2.2-.5-.5-2.2 2.3-2.9Z"/></svg>
+          <span>BUILD</span>
+        </button>
+      </div>
+
+      <div id="build-actions" class="game-control">
+        <button id="build-exit-btn" class="sq-btn small" type="button" aria-label="Exit build mode">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <button id="rotate-btn" class="sq-btn" type="button" aria-label="Rotate building">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
+          <span>ROTATE</span>
+        </button>
+        <button id="place-btn" class="place-btn" type="button" aria-label="Place building">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>
+          <span>PLACE</span>
+        </button>
+      </div>
+
+      <div id="build-ui" class="game-control">
+        <div id="recipe-row" class="recipe-row"></div>
+        <div id="tool-dock" class="tool-dock" role="toolbar" aria-label="Build tools"></div>
+      </div>
+
+      <!-- ============================= FEEDBACK ============================= -->
+      <div id="toasts" aria-live="polite"></div>
+      <div id="hint-bar" class="game-control"></div>
+
+      <!-- ============================= INSPECTOR ============================= -->
+      <aside id="inspector" class="hud-panel" aria-label="Structure inspector">
+        <div class="insp-head">
+          <div>
+            <div class="insp-kicker" id="insp-kicker">STRUCTURE</div>
+            <div class="insp-title" id="insp-title">SMELTER</div>
+          </div>
+          <button id="insp-close" class="mini-btn" type="button" data-action="close" aria-label="Close inspector">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="insp-status-line"><i id="insp-status-dot"></i><span id="insp-status"></span><span id="insp-power"></span></div>
+        <div id="insp-body"></div>
+        <div id="insp-actions"></div>
+      </aside>
+
+      <!-- ============================= START SCREEN ============================= -->
+      <section id="start-screen">
+        <div class="start-top">
+          <div class="start-brand"><span class="brand-mark"></span> HEXAFOLD <em>INDUSTRIES</em></div>
+          <div class="start-meta">PIONEER PROGRAM <span>//</span> SECTOR 4546-B</div>
+        </div>
+        <div class="start-content">
+          <div class="start-kicker"><i></i> MOBILE FACTORY BUILDER</div>
+          <h1 class="logo" aria-label="Satisfy">SATIS<span>FY</span></h1>
+          <div class="logo-sub">ORBITAL INDUSTRIAL INITIATIVE</div>
+          <p class="start-copy">Planetfall complete, Pioneer. Mine the frontier, wire up machines, and build an automated factory that ships Smart Plating into orbit.</p>
+          <div class="start-features">
+            <div class="feat">
+              <span class="feat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 2.5 3 13.5 0 16M12 4c-3 2.5-3 13.5 0 16"/></svg></span>
+              <div><b>EXPLORE</b><small>Lush alien frontier</small></div>
+            </div>
+            <div class="feat">
+              <span class="feat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6M9 9h6"/></svg></span>
+              <div><b>BUILD</b><small>Miners, belts &amp; machines</small></div>
+            </div>
+            <div class="feat">
+              <span class="feat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c2.5 4 4 7.5 4 11a4 4 0 0 1-8 0c0-1.6.7-3.2 1.7-4.7.4 1.8 1.3 2.4 2.3 2.4 1.2-2.4.8-5.3 0-8.7Z"/><path d="M12 22v-4"/></svg></span>
+              <div><b>AUTOMATE</b><small>Ship parts to orbit</small></div>
+            </div>
+          </div>
+          <button id="start-btn" class="cta-btn" type="button">
+            <span>START GAME</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+          </button>
+          <div class="start-foot" id="start-foot">FREE ROAM · AUTOSAVE · TOUCH + KEYBOARD</div>
+        </div>
+        <div class="start-version">BUILD 1.0.4 <span>//</span> HEXAFOLD ENGINE</div>
+      </section>
+
+      <!-- ============================= INVENTORY SHEET ============================= -->
+      <div id="inventory-modal" class="sheet-backdrop" aria-hidden="true">
+        <div class="sheet-panel">
+          <div class="sheet-head">
+            <div>
+              <div class="sheet-kicker">PIONEER 04 // CARGO MANIFEST</div>
+              <h2>INVENTORY</h2>
+            </div>
+            <button class="mini-btn sheet-close" type="button" aria-label="Close inventory">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="sheet-scroll">
+            <div id="inv-grid" class="inv-grid"></div>
+            <div class="sheet-section-title">FACTORY STATUS</div>
+            <div id="inv-stats" class="stat-grid"></div>
+            <div class="sheet-section-title">HUB DELIVERIES</div>
+            <div id="inv-hub" class="inv-hub"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================= MENU SHEET ============================= -->
+      <div id="menu-modal" class="sheet-backdrop" aria-hidden="true">
+        <div class="sheet-panel menu-panel">
+          <div class="sheet-head">
+            <div>
+              <div class="sheet-kicker">PIONEER 04 // SYSTEM MENU</div>
+              <h2>PAUSED</h2>
+            </div>
+            <button class="mini-btn sheet-close" type="button" aria-label="Close menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="sheet-scroll">
+            <button id="menu-resume" class="menu-btn primary" type="button">RESUME <span>→</span></button>
+            <button id="menu-save" class="menu-btn" type="button">SAVE NOW <span id="menu-save-note">AUTOSAVE ON</span></button>
+            <button id="menu-sound" class="menu-btn" type="button">SOUND <span id="menu-sound-state">ON</span></button>
+            <div class="sheet-section-title">FIELD MANUAL</div>
+            <div class="manual">
+              <div><b>MOVE</b><span>Left stick or WASD. Drag the world to look around. On desktop, B opens build mode and Space jumps.</span></div>
+              <div><b>BUILD</b><span>Pick a machine, steer the ghost with the stick, rotate with R and tap PLACE. Tap a placed building to inspect it.</span></div>
+              <div><b>CONVEY</b><span>Choose CONVEYOR, tap the source machine, then the destination. Tap the same machine again or empty ground to cancel.</span></div>
+              <div><b>FEED</b><span>Tap a machine to hand-feed ingredients from your pack. Use +1 or +5, or automate with belts.</span></div>
+              <div><b>POWER</b><span>The HUB powers machines within 17 m. POWER POLES extend the grid by 13 m each and chain together.</span></div>
+              <div><b>SHIP</b><span>Link a machine producing Smart Plating to the HUB to ship it into orbit and complete Phase I.</span></div>
+            </div>
+            <div class="sheet-section-title danger-title">DANGER ZONE</div>
+            <button id="menu-reset" class="menu-btn danger" type="button">RESET FACTORY <span id="menu-reset-note">TAP TWICE</span></button>
+            <div class="save-note">Progress saves automatically to this browser. Resetting erases the factory and inventory permanently.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================= VICTORY MODAL ============================= -->
+      <div id="victory-modal" class="modal-backdrop" aria-hidden="true">
+        <div class="victory-card">
+          <div class="victory-beam"></div>
+          <div class="victory-kicker">HUB CONFIRMATION // ORBITAL INSERTION COMPLETE</div>
+          <div class="victory-title">PHASE I <span>COMPLETE</span></div>
+          <p class="victory-copy">Smart Plating is climbing the elevator beam. The first automated supply line from Sector 4546-B is live — and Hexafold wants more.</p>
+          <div class="victory-stats" id="victory-stats"></div>
+          <button id="victory-continue" class="cta-btn" type="button"><span>CONTINUE FREE PLAY</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+          </button>
+          <div class="victory-foot">Keep building · Expand the grid · Automate everything</div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
