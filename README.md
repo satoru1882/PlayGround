@@ -16,3 +16,24 @@
 - 👤 [Explore the creator's projects](https://go.ondev.store/satoru1882).
 - 🌍 [Create with OMGithub](https://go.ondev.store/).
 <!-- omgithub:readme:end -->
+
+## SATISFY — First-Person Factory Builder
+
+A landscape-first, first-person factory game built with Three.js and Vite. Explore a procedural alien frontier, mine resources, wire machines together with conveyors, power the grid, and ship Smart Plating to orbit.
+
+### Play
+
+- **Phones / tablets**: hold in **landscape**. Tap **START GAME**, use the left stick to move, drag on the world to look, and tap **BUILD** to place machines. In build mode the stick pans the build cursor, drag orbits the camera, and **PLACE** constructs.
+- **Desktop**: **WASD** to move, drag to look, **Space** to jump, **B** for build mode, **R** to rotate, **F** to place, **Esc** to exit or close panels.
+- Progress auto-saves to `localStorage` under `satisfy-mobile-save-v1`.
+
+### Development
+
+```bash
+npm install
+npm run dev       # Vite dev server
+npm run build     # production bundle in dist/
+npm run preview   # serve the production build
+```
+
+All textures and audio are generated procedurally at runtime — no external assets are fetched.

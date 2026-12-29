@@ -1470,6 +1470,90 @@ export function buildBeltMeshes(curve, length) {
   return group;
 }
 
+/* ------------------------------------------------------------------ */
+/*  First-person hand tool (mining drill) view model                   */
+/*  Attached to the camera; rendered on top so it never clips terrain. */
+/* ------------------------------------------------------------------ */
+export function buildHandTool() {
+  const g = new THREE.Group();
+  g.name = 'hand-tool';
+  const mat = (params) => new THREE.MeshStandardMaterial(params);
+  const orange = mat({ color: COL.orange, roughness: 0.42, metalness: 0.35 });
+  const orangeDark = mat({ color: COL.orangeDark, roughness: 0.5, metalness: 0.4 });
+  const dark = mat({ color: 0x1c2127, roughness: 0.55, metalness: 0.5 });
+  const steel = mat({ color: 0x9aa7b4, roughness: 0.3, metalness: 0.85 });
+  const steelDark = mat({ color: 0x4d5863, roughness: 0.4, metalness: 0.75 });
+  const coreMat = mat({ color: 0x0a1820, emissive: 0x36d6ff, emissiveIntensity: 1.2, roughness: 0.3, metalness: 0.2 });
+  const tipMat = mat({ color: 0x0a1418, emissive: 0x6fe6ff, emissiveIntensity: 2.0, roughness: 0.25, metalness: 0.1 });
+
+  // main housing
+  addBox(g, 0.15, 0.15, 0.4, orange, 0, 0, -0.08);
+  addBox(g, 0.16, 0.07, 0.3, dark, 0, -0.065, -0.06);
+  addBox(g, 0.12, 0.05, 0.2, orangeDark, 0, 0.085, -0.1);
+  addBox(g, 0.05, 0.035, 0.24, coreMat, 0, 0.115, -0.1);
+  // rear battery pack + vent slats
+  addBox(g, 0.13, 0.13, 0.12, steelDark, 0, 0.0, 0.16);
+  addBox(g, 0.1, 0.02, 0.02, orange, 0, 0.045, 0.225);
+  addBox(g, 0.1, 0.02, 0.02, orange, 0, 0.0, 0.225);
+  // barrel shroud + collars
+  addCyl(g, 0.062, 0.072, 0.34, 14, steelDark, 0, 0.0, -0.4, Math.PI / 2, 0, 0);
+  for (let i = 0; i < 4; i++) {
+    addTorus(g, 0.074, 0.015, i === 0 ? orange : steel, 0, 0, -0.27 - i * 0.085, 0, 0, 0, 8, 22);
+  }
+  // glowing emitter ring
+  addTorus(g, 0.068, 0.016, tipMat, 0, 0, -0.575, 0, 0, 0, 8, 24);
+  // spinning drill head
+  const bit = new THREE.Group(); bit.position.set(0, 0, -0.585); g.add(bit);
+  addCyl(bit, 0.03, 0.058, 0.2, 10, steel, 0, 0, -0.1, Math.PI / 2, 0, 0);
+  addCyl(bit, 0.006, 0.03, 0.08, 8, steel, 0, 0, -0.23, Math.PI / 2, 0, 0);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    addBox(bit, 0.022, 0.02, 0.16, steelDark, Math.cos(a) * 0.035, Math.sin(a) * 0.035, -0.1, 0, 0, a);
+  }
+  addSphere(bit, 0.028, tipMat, 0, 0, -0.275, 1, 1, 1, 12);
+  // grip + guard
+  const grip = new THREE.Group(); grip.position.set(0, -0.11, 0.02); grip.rotation.x = -0.28; g.add(grip);
+  addBox(grip, 0.09, 0.2, 0.11, dark, 0, -0.08, 0);
+  addBox(grip, 0.1, 0.035, 0.12, orange, 0, -0.005, 0);
+  addBox(grip, 0.07, 0.03, 0.08, steel, 0, -0.185, 0);
+  // wrist / forearm cuff so the tool reads as held
+  addBox(g, 0.14, 0.13, 0.19, orangeDark, 0.015, -0.15, 0.17, 0, 0.22, 0);
+  addBox(g, 0.15, 0.045, 0.2, steel, 0.015, -0.085, 0.17, 0, 0.22, 0);
+  addBox(g, 0.155, 0.05, 0.06, dark, 0.015, -0.15, 0.09, 0, 0.22, 0);
+
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = false; o.receiveShadow = false;
+    o.frustumCulled = false;
+    o.renderOrder = 1000;
+    o.material.depthTest = false;
+    o.material.depthWrite = false;
+    o.material.toneMapped = true;
+  });
+  g.renderOrder = 1000;
+
+  let mineAmt = 0, phase = 0;
+  g.userData.update = (dt, { mining = false, time = 0, speed = 0 } = {}) => {
+    mineAmt += ((mining ? 1 : 0) - mineAmt) * Math.min(1, dt * 14);
+    phase += dt * (2 + speed * 9);
+    const bobX = Math.cos(phase) * 0.012 * speed;
+    const bobY = Math.abs(Math.sin(phase)) * 0.015 * speed + Math.sin(time * 1.6) * 0.006;
+    const jx = mineAmt * Math.sin(time * 58) * 0.006;
+    const jy = mineAmt * Math.cos(time * 47) * 0.005;
+    g.position.set(0.33 + bobX + jx - mineAmt * 0.035, -0.3 + bobY + jy - mineAmt * 0.012, -0.56 + mineAmt * 0.035);
+    g.rotation.set(
+      -0.05 + Math.sin(time * 1.2) * 0.014 + mineAmt * 0.05 + jy,
+      -0.14 + Math.cos(phase * 0.5) * 0.02 * speed + mineAmt * 0.04,
+      0.08 + Math.sin(phase) * 0.015 * speed - mineAmt * 0.055 + jx,
+    );
+    bit.rotation.z += dt * (1.2 + mineAmt * 34);
+    tipMat.emissiveIntensity = 1.9 + mineAmt * (2.6 + Math.sin(time * 42) * 0.9);
+    coreMat.emissiveIntensity = 1.0 + mineAmt * 2.0;
+  };
+  g.userData.update(0, { mining: false, time: 0, speed: 0 });
+  return g;
+}
+
 export function makeBeltCurve(points) {
   return new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
 }

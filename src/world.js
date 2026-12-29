@@ -165,11 +165,13 @@ function makeNode(def, index) {
   beaconTip.position.set(1.65, 2.98, -1.1);
   group.add(beaconTip);
 
-  return {
+  const node = {
     id: def.id, type: def.type, purity: def.purity, x: def.x, z: def.z, y,
     group, ring, ringMat, ring2, ringMat2, beaconTip, beaconMat,
     occupiedBy: null, radius: 2.1,
   };
+  group.traverse(o => { o.userData.nodeRef = node; });
+  return node;
 }
 
 /* ------------------------------------------------------------------ */
@@ -820,9 +822,27 @@ export function createWorld(scene, renderer, opts = {}) {
   const critters = makeCritters(scene);
   const cloudsDrift = clouds.map(c => ({ obj: c, baseX: c.position.x }));
 
+  /** Graphics quality hook: shadow resolution / enable is controlled from main.js. */
+  function setQuality(level) {
+    const high = level === 'high';
+    const low = level === 'low';
+    sun.castShadow = !low;
+    sun.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    sun.shadow.needsUpdate = true;
+    // Light haze on lower settings trims overdraw while keeping the horizon readable.
+    scene.fog.density = high ? 0.0046 : level === 'medium' ? 0.0049 : 0.0054;
+    scene.environmentIntensity = high ? 0.95 : 0.82;
+  }
+
   function update(dt, time, camera) {
     sky.position.copy(camera.position);
     sky.material.uniforms.uTime.value = time;
+    // Keep the sun/shadow frustum centred on the player so shadows stay crisp everywhere.
+    sun.target.position.set(camera.position.x, terrainHeight(camera.position.x, camera.position.z), camera.position.z);
+    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 90);
+    sun.target.updateMatrixWorld();
+    sun.updateMatrixWorld();
     stars.position.copy(camera.position);
     planet.rotation.y += dt * 0.006;
     planet.userData.ring.rotation.z += dt * 0.012;
@@ -861,5 +881,5 @@ export function createWorld(scene, renderer, opts = {}) {
     }
   }
 
-  return { sky, planet, stars, sun, hemi, terrain, nodes, spires: [], critters, environment, update };
+  return { sky, planet, stars, sun, hemi, terrain, nodes, spires: [], critters, environment, update, setQuality };
 }

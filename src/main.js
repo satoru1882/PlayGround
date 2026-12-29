@@ -53,6 +53,25 @@ try {
 } catch (err) { /* assume hardware GPU */ }
 const coarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches || false;
 
+/* ------------------------------------------------------------------ */
+/*  Graphics quality option (persisted separately from the save)       */
+/* ------------------------------------------------------------------ */
+const QUALITY_KEY = 'satisfy-graphics-v1';
+const QUALITY = {
+  low:    { label: 'LOW',    renderScale: 0.72, maxDpr: 1.25, shadows: false, softShadows: false, shadowSize: 1024, bloom: false, bloomStrength: 0,    msaa: 0 },
+  medium: { label: 'MEDIUM', renderScale: 0.88, maxDpr: 1.6,  shadows: true,  softShadows: false, shadowSize: 1024, bloom: true,  bloomStrength: 0.24, msaa: 2 },
+  high:   { label: 'HIGH',   renderScale: 1.0,  maxDpr: 2,    shadows: true,  softShadows: true,  shadowSize: 2048, bloom: true,  bloomStrength: 0.36, msaa: 4 },
+};
+function initialQuality() {
+  try {
+    const stored = localStorage.getItem(QUALITY_KEY);
+    if (stored && QUALITY[stored]) return stored;
+  } catch (e) { /* storage unavailable */ }
+  if (lowPower) return 'low';
+  return coarsePointer ? 'medium' : 'high';
+}
+let quality = initialQuality();
+
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(56, 1, 0.1, 1100);
 
@@ -72,25 +91,26 @@ const post = {
   renderPass: null,
   outputPass: null,
   pixelRatio: 1,
-  quality: 1,
 };
 function basePixelRatio() {
-  const dpr = window.devicePixelRatio || 1;
-  if (lowPower) return 0.8;
-  if (coarsePointer) return Math.min(dpr, 1.5);
-  return Math.min(dpr, 2);
+  const q = QUALITY[quality] || QUALITY.high;
+  const dpr = Math.min(window.devicePixelRatio || 1, q.maxDpr);
+  const scale = lowPower ? Math.min(q.renderScale, 0.88) : q.renderScale;
+  return Math.max(0.55, dpr * scale);
 }
 {
+  const q = QUALITY[quality];
   const pr = basePixelRatio();
   const rt = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
-    samples: lowPower ? 0 : pr > 1.5 ? 2 : 4,
+    samples: lowPower ? 0 : q.msaa,
   });
   post.pixelRatio = pr;
   post.composer = new EffectComposer(renderer, rt);
   post.composer.setPixelRatio(pr);
   post.renderPass = new RenderPass(scene, camera);
-  post.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.36, 0.55, 0.92);
+  post.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), q.bloomStrength, 0.55, 0.92);
+  post.bloom.enabled = q.bloom;
   post.outputPass = new OutputPass();
   post.composer.addPass(post.renderPass);
   post.composer.addPass(post.bloom);
@@ -103,7 +123,7 @@ function basePixelRatio() {
 function resize() {
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
-  const pr = Math.max(0.5, basePixelRatio() * (post.quality < 1 ? 0.72 : 1));
+  const pr = basePixelRatio();
   post.pixelRatio = pr;
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
@@ -119,6 +139,35 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => window.setTimeout(resize, 120));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
 window.addEventListener('pageshow', resize);
+
+function applyQuality(level, opts = {}) {
+  if (!QUALITY[level]) return;
+  quality = level;
+  const q = QUALITY[level];
+  // Toggling shadow support changes shader defines, so flag materials once.
+  const shadowSig = `${q.shadows}|${q.softShadows}`;
+  const prevSig = applyQuality._shadowSig;
+  renderer.shadowMap.enabled = q.shadows;
+  renderer.shadowMap.type = q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  if (prevSig && prevSig !== shadowSig) {
+    scene.traverse((o) => {
+      if (!o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) m.needsUpdate = true;
+    });
+  }
+  applyQuality._shadowSig = shadowSig;
+  world.setQuality(level);
+  post.bloom.enabled = q.bloom;
+  post.bloom.strength = q.bloomStrength;
+  resize();
+  if (opts.save !== false) {
+    try { localStorage.setItem(QUALITY_KEY, level); } catch (e) { /* storage unavailable */ }
+  }
+  ui.setQuality?.(level);
+}
+applyQuality(quality, { save: false });
+ui.onQualityChange = (level) => applyQuality(level, { save: true });
 
 // Landscape-first on phones: request fullscreen + lock to landscape once play
 // begins (permitted on Android Chrome and similar). Browsers that disallow it
@@ -311,12 +360,17 @@ window.addEventListener('keydown', (e) => {
     cam.yaw += 0.13;
   } else if (code === 'KeyE') {
     cam.yaw -= 0.13;
+  } else if (code === 'KeyM') {
+    if (!e.repeat) game.beginMiningHold();
   }
   if (MOVE_CODES.has(code) || code === 'Space') keys.add(code);
 });
-window.addEventListener('keyup', (e) => { keys.delete(e.code); });
-window.addEventListener('blur', () => keys.clear());
-document.addEventListener('visibilitychange', () => { if (document.hidden) keys.clear(); });
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'KeyM') game.endMiningHold();
+});
+window.addEventListener('blur', () => { keys.clear(); game.endMiningHold(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); game.endMiningHold(); } });
 
 const look = { id: null, lastX: 0, lastY: 0, startX: 0, startY: 0, moved: false, t0: 0 };
 
@@ -340,7 +394,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (!look.moved && Math.hypot(e.clientX - look.startX, e.clientY - look.startY) > 7) look.moved = true;
   if (!look.moved) return;
   const sens = e.pointerType === 'mouse' ? 0.0042 : 0.0058;
-  cam.yaw -= dx * sens;
+  cam.yaw += dx * sens;
   if (game.mode === 'build') cam.buildPitch = clamp(cam.buildPitch - dy * 0.0035, 0.48, 1.3);
   else cam.lookPitch = clamp(cam.lookPitch - dy * 0.0035, -0.72, 0.85);
   e.preventDefault();
@@ -376,7 +430,6 @@ canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 /* ------------------------------------------------------------------ */
 let lastTime = performance.now();
 let elapsed = 0;
-let perfWindow = 0, perfFrames = 0;
 
 function frame(nowMs) {
   const now = typeof nowMs === 'number' ? nowMs : performance.now();
@@ -386,20 +439,6 @@ function frame(nowMs) {
   if (!(dt > 0)) dt = 0.016;
   if (dt > 0.05) dt = 0.05;
   elapsed += dt;
-
-  // Adaptive quality: if a device struggles, drop render resolution and bloom.
-  if (elapsed > 2.5 && rawDt > 0 && rawDt < 0.5) {
-    perfWindow += rawDt; perfFrames++;
-    if (perfWindow > 3.5) {
-      const fps = perfFrames / perfWindow;
-      if (fps < 26 && post.quality > 0) {
-        post.quality = Math.max(0, post.quality - 1);
-        if (post.quality === 0) post.bloom.strength = 0;
-        resize();
-      }
-      perfWindow = 0; perfFrames = 0;
-    }
-  }
 
   const blocked = !ui.started || ui.isBlocked();
   if (blocked) {
@@ -423,4 +462,8 @@ function frame(nowMs) {
 renderer.setAnimationLoop(frame);
 
 // Convenience handle for debugging and automated smoke checks.
-window.__satisfy = { game, ui, audio, camera, renderer, world, cam, scene, post };
+window.__satisfy = {
+  game, ui, audio, camera, renderer, world, cam, scene, post,
+  get quality() { return quality; },
+  setQuality: (level) => applyQuality(level, { save: true }),
+};

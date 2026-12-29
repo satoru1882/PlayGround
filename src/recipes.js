@@ -84,41 +84,140 @@ export const INPUT_CAP_TOTAL = 24;
 export const OUTPUT_CAP_TOTAL = 16;
 export const STORAGE_CAP = 120;
 
+/* ------------------------------------------------------------------ */
+/*  Crafted tools — made at the HUB fabricator                         */
+/*  Tools unlock build pieces one by one so the early game is about    */
+/*  living at the HUB, hand-mining and crafting before automation.     */
+/* ------------------------------------------------------------------ */
+export const TOOL_RECIPES = [
+  {
+    id: 'drill', name: 'PIONEER DRILL', kind: 'hand', unlocks: [],
+    desc: 'Hand-held mining drill. Doubles hand-mining speed and pops bonus ore.',
+    cost: { iron_ore: 2, concrete: 4 },
+  },
+  {
+    id: 'miner_rig', name: 'MINER RIG', unlocks: ['miner'],
+    desc: 'Automated mining rig. Unlocks the MINER building for hands-free extraction.',
+    cost: { iron_ore: 4, concrete: 2 },
+  },
+  {
+    id: 'smelter_kit', name: 'SMELTER KIT', unlocks: ['smelter'],
+    desc: 'Unlocks the SMELTER building, which turns raw ore into ingots and concrete.',
+    cost: { iron_ore: 2, concrete: 4 },
+  },
+  {
+    id: 'belt_kit', name: 'CONVEYOR KIT', unlocks: ['conveyor'],
+    desc: 'Unlocks CONVEYOR BELTS for linking machines and shipping to the HUB.',
+    cost: { iron_ore: 2, concrete: 2 },
+  },
+  {
+    id: 'constructor_kit', name: 'CONSTRUCTOR KIT', unlocks: ['constructor'],
+    desc: 'Unlocks the CONSTRUCTOR building for pressing plates, rods, screws and wire.',
+    cost: { iron_ore: 4, iron_rod: 2 },
+  },
+  {
+    id: 'power_kit', name: 'POWER + STORAGE KIT', unlocks: ['pole', 'storage'],
+    desc: 'Unlocks POWER POLES and STORAGE containers for a bigger factory grid.',
+    cost: { iron_ore: 2, concrete: 2 },
+  },
+  {
+    id: 'assembler_kit', name: 'ASSEMBLER KIT', unlocks: ['assembler'],
+    desc: 'Unlocks the ASSEMBLER building for advanced components like Smart Plating.',
+    cost: { iron_plate: 4, iron_rod: 2, concrete: 4 },
+  },
+];
+
+export function toolRecipeById(id) {
+  return TOOL_RECIPES.find(r => r.id === id) || null;
+}
+/** Recipe that unlocks a given build tool (null for hand tools). */
+export function toolRecipeForUnlock(tool) {
+  return TOOL_RECIPES.find(r => r.unlocks?.includes(tool)) || null;
+}
+
 export const STAGES = [
   {
-    tag: 'SET UP EXTRACTION', title: 'Place a Miner',
-    desc: 'Open BUILD, pick MINER and place it on a glowing resource node.',
-    target: 1, reward: { iron_plate: 8, concrete: 8 },
+    tag: 'SURVIVOR START', title: 'Mine 4 Iron Ore by Hand',
+    desc: 'You only have the HUB and your salvage cutter. Walk to the glowing blue iron node and tap MINE (or tap the node) to harvest 4 Iron Ore.',
+    target: 4, reward: { iron_plate: 4, concrete: 4 },
+    progress: (s) => Math.min(4, s.stats.mined?.iron_ore || 0),
+  },
+  {
+    tag: 'TOOL UP', title: 'Craft the Pioneer Drill',
+    desc: 'Tap the HUB to open its FABRICATOR and craft the Pioneer Drill. It doubles hand-mining speed.',
+    target: 1, reward: { iron_plate: 4, concrete: 4 },
+    progress: (s) => (s.crafted?.drill ? 1 : 0),
+  },
+  {
+    tag: 'AUTOMATION TECH', title: 'Craft the Miner Rig',
+    desc: 'Mine enough Iron Ore, then craft the Miner Rig at the HUB FABRICATOR to unlock automated MINERs.',
+    target: 1, reward: { iron_plate: 4, iron_rod: 4 },
+    progress: (s) => (s.crafted?.miner_rig ? 1 : 0),
+  },
+  {
+    tag: 'FIRST MACHINE', title: 'Deploy an Automated Miner',
+    desc: 'Tap BUILD, pick MINER and place it on a glowing iron node. Hands-free extraction begins!',
+    target: 1, reward: { iron_plate: 2, concrete: 4 },
     progress: (s) => Math.min(1, s.buildings.filter(b => b.type === 'miner').length),
   },
   {
+    tag: 'SMELTING TECH', title: 'Craft the Smelter Kit',
+    desc: 'Mine 2 Iron Ore and craft the Smelter Kit at the HUB to unlock the SMELTER.',
+    target: 1, reward: { iron_plate: 4, concrete: 4 },
+    progress: (s) => (s.crafted?.smelter_kit ? 1 : 0),
+  },
+  {
+    tag: 'LOGISTICS TECH', title: 'Craft the Conveyor Kit',
+    desc: 'Mine 2 Iron Ore and craft the Conveyor Kit at the HUB to unlock conveyor belts.',
+    target: 1, reward: { iron_plate: 4 },
+    progress: (s) => (s.crafted?.belt_kit ? 1 : 0),
+  },
+  {
     tag: 'FIRST SMELT', title: 'Link Miner → Smelter',
-    desc: 'Place a Smelter, then use CONVEYOR to tap the Miner, then the Smelter.',
-    target: 1, reward: { iron_rod: 6, concrete: 6 },
+    desc: 'Place a Smelter, then choose BELT and tap the Miner, then the Smelter.',
+    target: 1, reward: { iron_rod: 4, concrete: 4 },
     progress: (s) => (s.belts.some(b => byId(s, b.sourceId)?.type === 'miner' && byId(s, b.targetId)?.type === 'smelter') ? 1 : 0),
   },
   {
-    tag: 'GET THE LINE ROLLING', title: 'Produce 10 Iron Ingots',
-    desc: 'Keep the Smelter powered and fed. It turns Iron Ore into Iron Ingots.',
-    target: 10, reward: { iron_plate: 8, wire: 4 },
+    tag: 'LINE ROLLING', title: 'Produce 10 Iron Ingots',
+    desc: 'Keep the Smelter powered and fed. It turns Iron Ore into Iron Ingots automatically.',
+    target: 10, reward: { iron_plate: 6, concrete: 6, wire: 4 },
     progress: (s) => Math.min(10, s.stats.produced.iron_ingot || 0),
+  },
+  {
+    tag: 'CONSTRUCTION TECH', title: 'Craft the Constructor Kit',
+    desc: 'Mine 4 Iron Ore and craft the Constructor Kit at the HUB to unlock the CONSTRUCTOR.',
+    target: 1, reward: { iron_plate: 6, iron_rod: 4 },
+    progress: (s) => (s.crafted?.constructor_kit ? 1 : 0),
   },
   {
     tag: 'PLATE PRESS', title: 'Build a Constructor',
     desc: 'Place a CONSTRUCTOR and set its recipe to IRON PLATE. Link the Smelter to it.',
-    target: 1, reward: { concrete: 8, iron_rod: 6 },
+    target: 1, reward: { concrete: 8, iron_rod: 4 },
     progress: (s) => Math.min(1, s.buildings.filter(b => b.type === 'constructor').length),
   },
   {
     tag: 'STOCKPILE', title: 'Produce 8 Iron Plates',
     desc: 'A Constructor turns Iron Ingots into Iron Plates. Feed it ingots by belt or by hand.',
-    target: 8, reward: { wire: 4, reinforced_plate: 4, rotor: 4 },
+    target: 8, reward: { iron_plate: 4, wire: 4, concrete: 4, reinforced_plate: 2, rotor: 2 },
     progress: (s) => Math.min(8, s.stats.produced.iron_plate || 0),
   },
   {
+    tag: 'POWER TECH', title: 'Craft the Power Kit',
+    desc: 'Mine 2 Iron Ore and craft the Power + Storage Kit at the HUB to unlock POWER POLES and STORAGE.',
+    target: 1, reward: { iron_plate: 4, iron_rod: 4 },
+    progress: (s) => (s.crafted?.power_kit ? 1 : 0),
+  },
+  {
+    tag: 'ASSEMBLY TECH', title: 'Craft the Assembler Kit',
+    desc: 'Craft the Assembler Kit at the HUB FABRICATOR to unlock the ASSEMBLER.',
+    target: 1, reward: { concrete: 6, wire: 4 },
+    progress: (s) => (s.crafted?.assembler_kit ? 1 : 0),
+  },
+  {
     tag: 'AUTOMATE THE HUB', title: 'Build an Assembler',
-    desc: 'Place an ASSEMBLER. It combines two components into advanced parts.',
-    target: 1, reward: { iron_plate: 8, concrete: 8, wire: 4 },
+    desc: 'Place the ASSEMBLER. It combines two components into advanced parts.',
+    target: 1, reward: { iron_plate: 6, iron_rod: 4, reinforced_plate: 2, rotor: 4 },
     progress: (s) => Math.min(1, s.buildings.filter(b => b.type === 'assembler').length),
   },
   {

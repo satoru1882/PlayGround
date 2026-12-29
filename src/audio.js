@@ -138,6 +138,19 @@ export class AudioEngine {
         this.tone(120, 0.16, { type: 'sawtooth', gain: 0.07, delay: 0.1 }); break;
       case 'feed':
         this.tone(420, 0.06, { type: 'triangle', gain: 0.08, freqEnd: 560 }); break;
+      case 'mine':
+        this.noiseBurst(0.07, { gain: 0.035, freq: 1250 + Math.random() * 500, q: 1.4 });
+        this.tone(150 + Math.random() * 24, 0.05, { type: 'square', gain: 0.028, freqEnd: 95 }); break;
+      case 'mineHit':
+        this.noiseBurst(0.16, { gain: 0.11, freq: 780, q: 0.7 });
+        this.tone(620, 0.12, { type: 'triangle', gain: 0.085, freqEnd: 980 });
+        this.tone(310, 0.1, { type: 'sine', gain: 0.06, freqEnd: 210 }); break;
+      case 'craft':
+        this.tone(293.7, 0.1, { type: 'triangle', gain: 0.075 });
+        this.tone(440, 0.11, { type: 'triangle', gain: 0.075, delay: 0.07 });
+        this.tone(587.3, 0.14, { type: 'triangle', gain: 0.08, delay: 0.14 });
+        this.tone(880, 0.26, { type: 'sine', gain: 0.07, delay: 0.21 });
+        this.noiseBurst(0.2, { gain: 0.055, freq: 2100, q: 1.6, delay: 0.18 }); break;
       case 'recipe':
         this.tone(500, 0.05, { type: 'triangle', gain: 0.07 });
         this.tone(700, 0.07, { type: 'triangle', gain: 0.06, delay: 0.05 }); break;

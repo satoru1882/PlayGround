@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import {
-  SPECS, buildModel, buildHub, buildPioneer, buildBeltMeshes, makeBeltCurve, makeGhost, setGhostValid, COL,
+  SPECS, buildModel, buildHub, buildPioneer, buildHandTool, buildBeltMeshes, makeBeltCurve, makeGhost, setGhostValid, COL,
 } from './models.js';
 import {
   ITEMS, SMELTER_RECIPES, CONSTRUCTOR_RECIPES, ASSEMBLER_RECIPES, RECIPE_SETS, recipeById,
   activeRecipe, displayRecipe, INPUT_CAP_PER_ITEM, INPUT_CAP_TOTAL, OUTPUT_CAP_TOTAL, STORAGE_CAP, STAGES,
+  TOOL_RECIPES, toolRecipeById, toolRecipeForUnlock,
 } from './recipes.js';
 import { terrainHeight, clamp, lerp } from './world.js';
 
@@ -15,6 +16,10 @@ const HUB_POWER_RANGE = 17;
 const POLE_POWER_RANGE = 13;
 const BUILD_RANGE = 22;
 const HUB_RADIUS = 4.95;
+const MINE_RANGE = 6.2;       // how close the pioneer must stand to hand-mine
+const MINE_AIM_DOT = 0.4;     // forgiving aim cone (mobile-first)
+const MINE_TIME = 2.2;        // seconds per ore with the salvage cutter
+const MINE_SPARK_COUNT = 64;
 
 export function totalMap(map) {
   let t = 0;
@@ -94,6 +99,55 @@ export class Game {
     this.playerModel.position.set(this.player.x, this.player.y, this.player.z);
     this.playerModel.rotation.y = this.player.facing;
 
+    // First-person hand tool (attached to the camera; camera must be in the scene graph)
+    if (!camera.parent) scene.add(camera);
+    this.viewTool = buildHandTool();
+    this.viewTool.visible = false;
+    camera.add(this.viewTool);
+
+    // Hand-mining state + light-weight mining FX
+    this.mine = {
+      target: null, progress: 0, active: false, autoUntil: 0, holdStart: 0,
+      sparkTimer: 0, hitTimer: 0, pulse: 0, lastYield: 0,
+    };
+    this.aimNode = null;
+    this.mineHeld = false;
+    this._tapNode = null;
+    this._dir = new THREE.Vector3();
+    this._v1 = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
+    this._v3 = new THREE.Vector3();
+    this._beamStart = new THREE.Vector3();
+    this._beamDir = new THREE.Vector3();
+    this._up = new THREE.Vector3(0, 1, 0);
+    {
+      const sg = new THREE.BufferGeometry();
+      const sp = new Float32Array(MINE_SPARK_COUNT * 3);
+      for (let i = 0; i < MINE_SPARK_COUNT; i++) sp[i * 3 + 1] = -999;
+      sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+      const sm = new THREE.PointsMaterial({
+        color: 0xffd48a, size: 0.17, transparent: true, opacity: 0.95, depthWrite: false,
+        blending: THREE.AdditiveBlending, sizeAttenuation: true,
+      });
+      const pts = new THREE.Points(sg, sm);
+      pts.frustumCulled = false; pts.visible = false; scene.add(pts);
+      this.mineSparks = {
+        points: pts, pos: sp, mat: sm,
+        vel: Array.from({ length: MINE_SPARK_COUNT }, () => ({ x: 0, y: 0, z: 0 })),
+        life: new Float32Array(MINE_SPARK_COUNT), maxLife: new Float32Array(MINE_SPARK_COUNT), head: 0,
+      };
+    }
+    {
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      const bm = new THREE.MeshBasicMaterial({
+        color: 0x8fe9ff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      this.mineBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1, 6), bm);
+      this.mineBeam.frustumCulled = false; this.mineBeam.visible = false; this.mineBeam.renderOrder = 4;
+      scene.add(this.mineBeam);
+    }
+
     // Power lines + selection ring
     this.powerLines = new THREE.Group();
     this.powerLines.name = 'power-lines';
@@ -137,12 +191,13 @@ export class Game {
     for (const k of Object.keys(ITEMS)) inventory[k] = 0;
     Object.assign(inventory, { iron_plate: 16, iron_rod: 12, concrete: 24, wire: 8 });
     return {
-      version: 3, stage: 0, freeplay: false, nextId: 1,
+      version: 4, stage: 0, freeplay: false, nextId: 1,
       inventory,
+      tools: [], crafted: {},
       buildings: [], belts: [], hubDelivered: {},
-      stats: { produced: {}, delivered: {}, links: 0, placed: 0, demolished: 0 },
+      stats: { produced: {}, delivered: {}, mined: {}, links: 0, placed: 0, demolished: 0 },
       player: { x: 0.4, z: 11.3, facing: Math.PI },
-      tool: 'miner', recipeSel: { constructor: 'iron_plate', assembler: 'reinforced_plate' },
+      tool: 'demolish', recipeSel: { constructor: 'iron_plate', assembler: 'reinforced_plate' },
       ghostRot: 0,
     };
   }
@@ -153,9 +208,13 @@ export class Game {
   serialize() {
     const s = this.state;
     return {
-      version: 3, stage: s.stage, freeplay: s.freeplay, nextId: s.nextId,
+      version: 4, stage: s.stage, freeplay: s.freeplay, nextId: s.nextId,
       inventory: { ...s.inventory }, hubDelivered: { ...s.hubDelivered },
-      stats: { produced: { ...s.stats.produced }, delivered: { ...s.stats.delivered }, links: s.stats.links, placed: s.stats.placed, demolished: s.stats.demolished },
+      tools: [...(s.tools || [])], crafted: { ...(s.crafted || {}) },
+      stats: {
+        produced: { ...s.stats.produced }, delivered: { ...s.stats.delivered }, mined: { ...(s.stats.mined || {}) },
+        links: s.stats.links, placed: s.stats.placed, demolished: s.stats.demolished,
+      },
       player: { x: this.player.x, z: this.player.z, facing: this.player.facing },
       tool: s.tool, recipeSel: { ...s.recipeSel }, ghostRot: this.ghostRot,
       buildings: s.buildings.map(b => ({
@@ -189,7 +248,7 @@ export class Game {
       const raw = localStorage.getItem(SAVE_KEY);
       if (raw) data = JSON.parse(raw);
     } catch (e) { data = null; }
-    if (!data || data.version !== 3) {
+    if (!data || (data.version !== 3 && data.version !== 4)) {
       this.applyPlayerFromState();
       return false;
     }
@@ -197,16 +256,21 @@ export class Game {
       const base = this.freshState();
       const inv = { ...base.inventory };
       for (const k of Object.keys(inv)) inv[k] = Number(data.inventory?.[k]) || 0;
+      const legacy = data.version === 3;
+      const legacyStage = clamp(Number(data.stage) || 0, 0, 7);
+      const tools = legacy ? [] : [...new Set((data.tools || []).filter(t => SPECS[t]))];
       const state = {
-        ...base, stage: clamp(Number(data.stage) || 0, 0, STAGES.length), freeplay: !!data.freeplay,
-        nextId: Number(data.nextId) || 1, inventory: inv,
+        ...base, version: 4, stage: legacy ? 0 : clamp(Number(data.stage) || 0, 0, STAGES.length),
+        freeplay: !!data.freeplay, nextId: Number(data.nextId) || 1, inventory: inv,
+        tools, crafted: legacy ? {} : { ...(data.crafted || {}) },
         hubDelivered: { ...(data.hubDelivered || {}) },
         stats: {
           produced: { ...(data.stats?.produced || {}) }, delivered: { ...(data.stats?.delivered || {}) },
+          mined: { ...(data.stats?.mined || {}) },
           links: Number(data.stats?.links) || 0, placed: Number(data.stats?.placed) || 0, demolished: Number(data.stats?.demolished) || 0,
         },
         recipeSel: { ...base.recipeSel, ...(data.recipeSel || {}) },
-        tool: data.tool || 'miner', buildings: [], belts: [],
+        tool: data.tool || 'demolish', buildings: [], belts: [],
       };
       this.state = state;
       this.ghostRot = Number(data.ghostRot) || 0;
@@ -226,6 +290,7 @@ export class Game {
         this.createBelt(src, tgt, { id: beltData.id, inputIndex: beltData.inputIndex || 0 });
         state.nextId = Math.max(state.nextId, (Number(beltData.id) || 0) + 1);
       }
+      if (legacy) this.migrateLegacySave(legacyStage, !!data.freeplay);
       state.player = data.player || base.player;
       this.applyPlayerFromState();
       return true;
@@ -235,6 +300,28 @@ export class Game {
       this.applyPlayerFromState();
       return false;
     }
+  }
+
+  /** Carry an old (7-stage, no-crafting) save into the new tool progression. */
+  migrateLegacySave(oldStage, freeplay) {
+    const s = this.state;
+    const unlock = (t) => { if (!s.tools.includes(t)) s.tools.push(t); };
+    const craft = (id) => { s.crafted[id] = true; };
+    if (oldStage >= 1 || s.buildings.length) { craft('drill'); craft('miner_rig'); unlock('miner'); }
+    if (oldStage >= 2 || s.belts.length) { craft('smelter_kit'); craft('belt_kit'); unlock('smelter'); unlock('conveyor'); }
+    if (oldStage >= 3) { craft('constructor_kit'); unlock('constructor'); }
+    if (oldStage >= 4) { craft('power_kit'); unlock('pole'); unlock('storage'); }
+    if (oldStage >= 5) { craft('assembler_kit'); unlock('assembler'); }
+    if (freeplay || oldStage >= 6) {
+      for (const r of TOOL_RECIPES) { craft(r.id); for (const t of r.unlocks || []) unlock(t); }
+    }
+    if (s.freeplay || freeplay) { s.stage = STAGES.length; s.freeplay = true; return; }
+    if (oldStage <= 0) { s.stage = s.buildings.length ? 3 : 0; return; }
+    const map = { 1: 6, 2: 7, 3: 8, 4: 10, 5: 13, 6: 14 };
+    s.stage = map[oldStage] ?? 0;
+    let guard = 0;
+    while (s.stage < STAGES.length && guard++ < STAGES.length && STAGES[s.stage].progress(s) >= STAGES[s.stage].target) s.stage++;
+    if (s.stage >= STAGES.length) s.freeplay = true;
   }
 
   applyPlayerFromState() {
@@ -825,23 +912,328 @@ function beltHasSpace(belt) {
 /*  Build mode, linking, interaction, objectives, frame update         */
 /* ================================================================== */
 Object.assign(Game.prototype, {
+  /* ---- Tool progression / HUB fabricator ---------------------------- */
+  hasDrill() { return !!this.state.crafted?.drill; },
+  placementToolOrder() { return ['miner', 'smelter', 'constructor', 'assembler', 'storage', 'pole']; },
+  isToolUnlocked(tool) {
+    if (tool === 'demolish') return true;
+    if (!SPECS[tool]) return false;
+    if (tool === 'conveyor') return !!(this.state.crafted?.belt_kit || this.state.tools?.includes('conveyor'));
+    return !!(this.state.tools?.includes(tool) || toolRecipeForUnlock(tool) && this.state.crafted?.[toolRecipeForUnlock(tool).id]);
+  },
+  firstPlacementTool() {
+    return this.placementToolOrder().find(t => this.isToolUnlocked(t)) || null;
+  },
+  hasUnlockedPlacement() { return !!this.firstPlacementTool(); },
+
   ensureToolState() {
-    if (!SPECS[this.state.tool] && this.state.tool !== 'demolish') this.state.tool = 'miner';
+    if (!Array.isArray(this.state.tools)) this.state.tools = [];
+    if (!this.state.crafted) this.state.crafted = {};
+    // Keep the unlock list consistent with crafted kits (also repairs partial saves).
+    for (const r of TOOL_RECIPES) {
+      if (!this.state.crafted[r.id]) continue;
+      for (const t of r.unlocks || []) if (!this.state.tools.includes(t)) this.state.tools.push(t);
+    }
+    if (!this.state.recipeSel) this.state.recipeSel = {};
     for (const t of ['constructor', 'assembler']) {
-      const r = recipeById(t, this.state.recipeSel?.[t]);
+      const r = recipeById(t, this.state.recipeSel[t]);
       if (!r) this.state.recipeSel[t] = RECIPE_SETS[t][0].id;
     }
+    if (!this.isToolUnlocked(this.state.tool)) {
+      this.state.tool = this.firstPlacementTool() || (this.isToolUnlocked('conveyor') ? 'conveyor' : 'demolish');
+    }
+  },
+
+  craftTool(id) {
+    const rec = toolRecipeById(id);
+    if (!rec) return false;
+    this.ensureToolState();
+    if (this.state.crafted[id]) {
+      this.ui?.toast('ALREADY FABRICATED', `${rec.name} is already online.`, 'info', 1700);
+      return false;
+    }
+    if (!this.canAfford(rec.cost)) {
+      this.audio?.play('error');
+      this.ui?.toast('NOT ENOUGH MATERIALS', `Need ${this.costText(rec.cost)}.`, 'warn', 2400);
+      return false;
+    }
+    this.pay(rec.cost);
+    this.state.crafted[id] = true;
+    const unlocked = [];
+    for (const t of rec.unlocks || []) {
+      if (!this.state.tools.includes(t)) this.state.tools.push(t);
+      unlocked.push(SPECS[t]?.name || t);
+    }
+    if (this.state.tool === 'demolish' || !this.isToolUnlocked(this.state.tool)) {
+      this.state.tool = this.firstPlacementTool() || (this.isToolUnlocked('conveyor') ? 'conveyor' : 'demolish');
+    }
+    this.hub.group.userData.pulse?.();
+    this.audio?.play('craft');
+    this.ui?.toast(
+      `FABRICATED · ${rec.name}`,
+      unlocked.length ? `Unlocked: ${unlocked.join(', ')}` : rec.desc,
+      'success', 3200,
+    );
+    this.checkObjectives();
+    this.refreshUi();
+    this.markDirty();
+    return true;
+  },
+
+  /* ---- Hand mining -------------------------------------------------- */
+  miningDuration(node) {
+    const purity = node?.purity === 'Pure' ? 0.86 : node?.purity === 'Impure' ? 1.14 : 1;
+    return MINE_TIME * purity * (this.hasDrill() ? 0.5 : 1);
+  },
+  nodeCenter(node, out = this._v2) {
+    return out.set(node.x, node.y + 1.25, node.z);
+  },
+  findAimNode() {
+    const cam = this.camera;
+    cam.getWorldDirection(this._dir);
+    const holding = this.mineHeld || this.simTime < this.mine.autoUntil;
+    let best = null, bestScore = -Infinity;
+    for (const n of this.world.nodes) {
+      if (this.nodeOccupied(n)) continue;
+      const d = Math.hypot(n.x - this.player.x, n.z - this.player.z);
+      if (d > MINE_RANGE + 0.6) continue;
+      this._v1.set(n.x, n.y + 1.25, n.z).sub(cam.position);
+      const dist = this._v1.length();
+      if (dist < 0.25) continue;
+      const dot = this._v1.dot(this._dir) / dist;
+      // While holding MINE, assist touch players by snapping to a node they
+      // are standing next to even if the camera is not centred on it.
+      const nearAssist = holding && d <= 3.7;
+      if (!nearAssist && dot < (holding ? 0.08 : MINE_AIM_DOT)) continue;
+      const score = dot - d * 0.012 + (nearAssist ? 0.16 : 0) + (n === this.mine.target ? 0.08 : 0);
+      if (score > bestScore) { bestScore = score; best = n; }
+    }
+    return best;
+  },
+
+  beginMiningHold() {
+    if (!this.started || this.mode === 'build' || this.ui?.isBlocked()) return;
+    if (this.mineHeld) return;
+    this.mineHeld = true;
+    this.mine.holdStart = this.simTime;
+    this.mine.autoUntil = 0;
+    // Resolve a target immediately so a quick tap still completes one ore.
+    const aim = this.findAimNode();
+    if (aim) {
+      if (this.mine.target !== aim) this.mine.progress = 0;
+      this.mine.target = aim;
+      this.aimNode = aim;
+    }
+    this.audio?.unlock();
+    this.audio?.play('select');
+  },
+
+  endMiningHold() {
+    if (!this.mineHeld) return;
+    this.mineHeld = false;
+    const m = this.mine;
+    // A quick tap of MINE still completes one ore (forgiving on touch screens).
+    if (m.target && this.simTime - m.holdStart < 0.22) {
+      const remaining = Math.max(0.15, this.miningDuration(m.target) - m.progress + 0.05);
+      m.autoUntil = this.simTime + remaining;
+    }
+  },
+
+  startMiningNode(node) {
+    if (!node || !this.started || this.mode === 'build') return false;
+    if (this.nodeOccupied(node)) {
+      this.ui?.toast('NODE OCCUPIED', 'This resource node already has an automated Miner.', 'warn', 1900);
+      return false;
+    }
+    const d = Math.hypot(node.x - this.player.x, node.z - this.player.z);
+    if (d > MINE_RANGE + 0.8) {
+      this.audio?.play('error');
+      this.ui?.toast('TOO FAR', `Move closer to the ${ITEMS[node.type]?.name || 'resource'} node, then tap MINE.`, 'warn', 2100);
+      return false;
+    }
+    const m = this.mine;
+    if (m.target !== node) m.progress = 0;
+    m.target = node;
+    m.autoUntil = this.simTime + this.miningDuration(node) + 0.12;
+    this.aimNode = node;
+    this.audio?.unlock();
+    this.audio?.play('select');
+    return true;
+  },
+
+  cancelMining() {
+    this.mineHeld = false;
+    const m = this.mine;
+    m.autoUntil = 0;
+    m.active = false;
+    m.progress = 0;
+    m.target = null;
+    this.aimNode = null;
+    this._tapNode = null;
+  },
+
+  harvestNode(node) {
+    const item = node.type;
+    const bonus = this.hasDrill() && Math.random() < 0.28;
+    const amount = 1 + (bonus ? 1 : 0);
+    this.state.inventory[item] = this.count(item) + amount;
+    this.state.stats.mined = this.state.stats.mined || {};
+    this.state.stats.mined[item] = (this.state.stats.mined[item] || 0) + amount;
+    this.mine.lastYield = amount;
+    this.mine.pulse = 1;
+    this.mine.hitTimer = 0.38;
+    this.spawnMineSparks(this.nodeCenter(node, this._v2), bonus ? 22 : 12);
+    this.audio?.play('mineHit');
+    this.ui?.pulseResource?.(item);
+    this.ui?.miningGain?.(item, amount, bonus);
+    this.checkObjectives();
+    this.refreshUi();
+    this.markDirty();
+  },
+
+  spawnMineSparks(center, count = 6) {
+    const s = this.mineSparks;
+    s.points.visible = true;
+    for (let i = 0; i < count; i++) {
+      const idx = s.head; s.head = (s.head + 1) % MINE_SPARK_COUNT;
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 0.55;
+      s.pos[idx * 3] = center.x + Math.cos(a) * r;
+      s.pos[idx * 3 + 1] = center.y + (Math.random() - 0.35) * 0.7;
+      s.pos[idx * 3 + 2] = center.z + Math.sin(a) * r;
+      s.vel[idx].x = Math.cos(a) * (0.6 + Math.random() * 1.8);
+      s.vel[idx].y = 1.0 + Math.random() * 2.8;
+      s.vel[idx].z = Math.sin(a) * (0.6 + Math.random() * 1.8);
+      s.life[idx] = 0.35 + Math.random() * 0.55;
+      s.maxLife[idx] = s.life[idx];
+    }
+    s.points.geometry.attributes.position.needsUpdate = true;
+  },
+
+  updateMiningFx(dt) {
+    const s = this.mineSparks;
+    if (!s) return;
+    let any = false;
+    for (let i = 0; i < MINE_SPARK_COUNT; i++) {
+      if (s.life[i] <= 0) continue;
+      any = true;
+      s.life[i] -= dt;
+      if (s.life[i] <= 0) { s.pos[i * 3 + 1] = -999; continue; }
+      s.vel[i].y -= 8.5 * dt;
+      s.pos[i * 3] += s.vel[i].x * dt;
+      s.pos[i * 3 + 1] += s.vel[i].y * dt;
+      s.pos[i * 3 + 2] += s.vel[i].z * dt;
+    }
+    s.points.visible = any;
+    if (any) s.points.geometry.attributes.position.needsUpdate = true;
+    // Beam from the drill emitter to the target crystal.
+    const m = this.mine;
+    if (m.active && m.target) {
+      const target = this.nodeCenter(m.target, this._v2);
+      this.camera.getWorldDirection(this._dir);
+      const right = this._v3.crossVectors(this._dir, this._up).normalize();
+      const start = this._beamStart.copy(this.camera.position)
+        .addScaledVector(this._dir, 0.62).addScaledVector(right, 0.17).addScaledVector(this._up, -0.18);
+      const dir = this._beamDir.copy(target).sub(start);
+      const len = Math.max(0.2, dir.length());
+      dir.normalize();
+      this.mineBeam.visible = true;
+      this.mineBeam.position.copy(start).addScaledVector(dir, len * 0.5);
+      this.mineBeam.quaternion.setFromUnitVectors(this._up, dir);
+      this.mineBeam.scale.set(1, len, 1);
+      this.mineBeam.material.opacity = 0.5 + Math.sin(this.simTime * 46) * 0.18 + m.progress * 0.12;
+    } else {
+      this.mineBeam.visible = false;
+    }
+  },
+
+  updateMining(dt) {
+    const m = this.mine;
+    const exploring = this.started && this.mode !== 'build';
+    if (!exploring) {
+      this.mineHeld = false;
+      m.active = false; m.progress = 0; m.autoUntil = 0;
+      this.aimNode = null;
+      this.viewTool.visible = false;
+      this.mineBeam.visible = false;
+      this.updateMiningFx(dt);
+      this.ui?.updateMiningHUD?.(m, null, this);
+      return;
+    }
+    this.viewTool.visible = true;
+    this.viewTool.userData.update?.(dt, {
+      mining: m.active, time: this.simTime, speed: Math.min(1, (this.player.speed || 0) / 5.5),
+    });
+    const now = this.simTime;
+    const holding = this.mineHeld || now < m.autoUntil;
+    let aim = this.findAimNode();
+
+    // Drop a target whose node became occupied or is now out of reach.
+    if (m.target) {
+      const dist = Math.hypot(m.target.x - this.player.x, m.target.z - this.player.z);
+      if (this.nodeOccupied(m.target) || dist > MINE_RANGE + 1.2) {
+        if (aim === m.target) aim = null;
+        m.target = null; m.progress = 0; m.autoUntil = 0;
+      }
+    }
+
+    if (!holding) {
+      if (m.target !== aim) { m.target = aim; m.progress = 0; }
+      m.active = false;
+      if (m.progress > 0) m.progress = Math.max(0, m.progress - dt * 1.8);
+      this.aimNode = aim;
+    } else {
+      // Holding MINE keeps the chosen target even if aim drifts slightly.
+      if (!m.target && aim) m.target = aim;
+      this.aimNode = m.target || aim;
+      if (m.target) {
+        if (!m.active) { m.active = true; m.sparkTimer = 0; m.hitTimer = 0; }
+        const dur = this.miningDuration(m.target);
+        m.progress += dt;
+        m.sparkTimer -= dt;
+        if (m.sparkTimer <= 0) {
+          m.sparkTimer = 0.23;
+          this.spawnMineSparks(this.nodeCenter(m.target, this._v2), 2);
+        }
+        m.hitTimer -= dt;
+        if (m.hitTimer <= 0) { m.hitTimer = 0.38; this.audio?.play('mine'); }
+        if (m.progress >= dur) {
+          const over = Math.min(0.18, m.progress - dur);
+          m.progress = 0;
+          this.harvestNode(m.target);
+          if (this.mineHeld) {
+            m.progress = over;
+          } else {
+            m.autoUntil = 0;
+            m.active = false;
+            m.progress = 0;
+          }
+        }
+      } else {
+        m.active = false;
+      }
+    }
+    if (m.pulse > 0) m.pulse = Math.max(0, m.pulse - dt * 3.2);
+    this.updateMiningFx(dt);
+    this.ui?.updateMiningHUD?.(m, this.aimNode, this);
   },
 
   enterBuild(preselect) {
     if (!this.started) return;
+    if (!this.hasUnlockedPlacement()) {
+      this.audio?.play('error');
+      this.ui?.toast('FABRICATOR LOCKED', 'Mine Iron Ore and craft the Miner Rig at the HUB to unlock your first machine.', 'warn', 3200);
+      return;
+    }
+    this.cancelMining();
     this.mode = 'build';
     this.cursor.set(this.player.x, 0, this.player.z);
     this.ensureToolState();
-    let tool = preselect;
+    let tool = null;
+    if (preselect && this.isToolUnlocked(preselect)) tool = preselect;
     if (!tool) {
-      const hasMiner = this.state.buildings.some(b => b.type === 'miner');
-      tool = hasMiner ? (this.state.tool === 'demolish' ? 'miner' : this.state.tool) : 'miner';
+      if (this.placementToolOrder().includes(this.state.tool) && this.isToolUnlocked(this.state.tool)) tool = this.state.tool;
+      else tool = this.firstPlacementTool() || (this.isToolUnlocked('conveyor') ? 'conveyor' : 'demolish');
     }
     this.selectTool(tool, { fromEnter: true });
     if (this.ghost) this.ghost.visible = true;
@@ -854,6 +1246,7 @@ Object.assign(Game.prototype, {
   enterExplore(silent = false) {
     this.mode = 'explore';
     this.linkSource = null;
+    this.cancelMining();
     this.clearGhost();
     this.ghostPad.visible = false;
     this.closeInspector();
@@ -868,6 +1261,17 @@ Object.assign(Game.prototype, {
     if (this.mode !== 'build') return;
     if (!SPECS[tool] && tool !== 'demolish') return;
     this.ensureToolState();
+    if (!this.isToolUnlocked(tool)) {
+      const rec = toolRecipeForUnlock(tool);
+      const spec = SPECS[tool];
+      this.audio?.play('error');
+      this.ui?.toast(
+        'TOOL LOCKED',
+        rec ? `Craft ${rec.name} at the HUB Fabricator to unlock ${spec?.name || tool}.` : 'Craft this tool at the HUB Fabricator first.',
+        'warn', 2400,
+      );
+      return;
+    }
     this.state.tool = tool;
     this.linkSource = null;
     if (this.inspected) this.closeInspector();
@@ -1060,7 +1464,12 @@ Object.assign(Game.prototype, {
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const roots = [this.hub.group, ...this.state.buildings.map(b => b.group), ...this.state.belts.map(b => b.group)];
+    const roots = [
+      this.hub.group,
+      ...this.state.buildings.map(b => b.group),
+      ...this.state.belts.map(b => b.group),
+      ...this.world.nodes.map(n => n.group),
+    ];
     const hits = this.raycaster.intersectObjects(roots, true);
     for (const h of hits) {
       if (!h.object.visible) continue;
@@ -1071,6 +1480,7 @@ Object.assign(Game.prototype, {
           const belt = this.state.belts.find(x => x.id === o.userData.beltId);
           if (belt) return { belt, point: h.point };
         }
+        if (o.userData.nodeRef) return { node: o.userData.nodeRef, point: h.point };
         o = o.parent;
       }
     }
@@ -1083,7 +1493,16 @@ Object.assign(Game.prototype, {
     if (!this.started) return;
     const pick = this.pickAt(clientX, clientY);
     if (this.mode !== 'build') {
-      if (pick.device) this.openInspector(pick.device);
+      if (pick.device) { this.openInspector(pick.device); return; }
+      if (pick.node) {
+        if (this.nodeOccupied(pick.node)) {
+          const miner = this.state.buildings.find(b => b.type === 'miner' && b.nodeId === pick.node.id);
+          if (miner) this.openInspector(miner);
+          else this.ui?.toast('NODE OCCUPIED', 'This node already has an automated Miner.', 'info', 1700);
+        } else {
+          this.startMiningNode(pick.node);
+        }
+      }
       return;
     }
     if (this.state.tool === 'demolish') {
@@ -1138,6 +1557,12 @@ Object.assign(Game.prototype, {
   beginLinkFrom(device) {
     if (!device || !SPECS[device.type]?.output) {
       this.ui?.toast('NO OUTPUT PORT', 'This structure cannot start a conveyor.', 'warn', 2000);
+      return;
+    }
+    if (!this.isToolUnlocked('conveyor')) {
+      const rec = toolRecipeForUnlock('conveyor');
+      this.audio?.play('error');
+      this.ui?.toast('CONVEYOR KIT REQUIRED', `Craft ${rec?.name || 'the Conveyor Kit'} at the HUB Fabricator to link machines.`, 'warn', 2600);
       return;
     }
     if (this.mode !== 'build') this.enterBuild('conveyor');
@@ -1436,6 +1861,8 @@ Object.assign(Game.prototype, {
 
   /** Ambient animation while the start screen is shown (simulation paused). */
   updateAmbient(dt, time) {
+    if (this.viewTool) this.viewTool.visible = false;
+    if (this.mineBeam) this.mineBeam.visible = false;
     this.hub.group.userData.anim?.(dt, true, time);
     for (const b of this.state.buildings) b.group.userData.anim?.(dt, false, time);
     this.playerModel.userData.update(dt, { moving: false, speedNorm: 0, grounded: true, verticalVel: 0, time });
@@ -1463,6 +1890,7 @@ Object.assign(Game.prototype, {
     this.updateBelts(dt);
     this.updateSelectionRing(this.simTime);
     if (this.mode === 'build' && this.ghost) this.updateGhost();
+    this.updateMining(dt);
     // objective check at 4 Hz
     this.objTimer -= dt;
     if (this.objTimer <= 0) { this.objTimer = 0.25; this.checkObjectives(); }

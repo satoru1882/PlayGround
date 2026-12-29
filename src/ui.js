@@ -3,10 +3,16 @@ import { SPECS, TOOL_ORDER } from './models.js';
 import {
   ITEMS, STAGES, CONSTRUCTOR_RECIPES, ASSEMBLER_RECIPES, SMELTER_RECIPES,
   recipeById, displayRecipe, activeRecipe, INPUT_CAP_PER_ITEM, INPUT_CAP_TOTAL, STORAGE_CAP,
+  TOOL_RECIPES, toolRecipeById,
 } from './recipes.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const RESOURCE_STRIP = ['iron_ingot', 'iron_plate', 'concrete', 'iron_rod', 'reinforced_plate', 'smart_plating'];
+const RESOURCE_STRIP = ['iron_ore', 'iron_plate', 'concrete', 'iron_rod', 'reinforced_plate', 'smart_plating'];
+const QUALITY_DESC = {
+  low: 'Fastest · shadows and bloom off, reduced resolution for smooth touch play.',
+  medium: 'Balanced · crisp shadows, light bloom and adaptive resolution.',
+  high: 'Best visuals · high-resolution soft shadows, full bloom and native resolution.',
+};
 
 /* ------------------------------------------------------------------ */
 /*  Icons                                                              */
@@ -41,6 +47,15 @@ const ITEM_SHAPE = {
   iron_ore: 'ore', copper_ore: 'ore', limestone: 'limestone', coal: 'coal',
   iron_ingot: 'ingot', copper_ingot: 'ingot', concrete: 'block', iron_plate: 'plate', iron_rod: 'rod',
   screw: 'screw', wire: 'wire', reinforced_plate: 'reinforced', rotor: 'rotor', smart_plating: 'smart', modular_frame: 'frame',
+};
+const FAB_ICONS = {
+  drill: `<path d="M14.5 4.2c2.3.5 4.1 2.1 4.9 4.3l-2.4 1.1a4.6 4.6 0 0 0-3-3l.5-2.4Z"/><path d="m13.6 7.8 2.6 1.1-6.9 10.8-3.7-2.1L12.5 7l1.1.8Z"/><path d="m5.6 17.6 3.7 2.1M17 8.5l2.2-.5"/>`,
+  miner_rig: TOOL_ICONS.miner,
+  smelter_kit: TOOL_ICONS.smelter,
+  belt_kit: TOOL_ICONS.conveyor,
+  constructor_kit: TOOL_ICONS.constructor,
+  power_kit: TOOL_ICONS.pole,
+  assembler_kit: TOOL_ICONS.assembler,
 };
 export function itemIcon(item) {
   const col = ITEMS[item]?.color || '#aaa';
@@ -112,6 +127,11 @@ export class UI {
     this._v = new THREE.Vector3();
     this._inspSig = '';
     this._inspFlows = null;
+    this.onQualityChange = null;
+    this.quality = 'high';
+    this._mineHudKey = '';
+    this._mineHudPct = -1;
+    this._minePulseTimer = null;
   }
 
   init() {
@@ -144,12 +164,32 @@ export class UI {
   bind() {
     $('#start-btn').addEventListener('click', () => this.startGame());
     $('#build-btn').addEventListener('click', () => {
-      this.audio.unlock(); this.audio.play('open');
+      this.audio.unlock();
       this.game.enterBuild();
     });
     $('#jump-btn').addEventListener('click', () => {
       this.audio.unlock(); this.game.jumpPlayer();
     });
+    // Hold MINE on touch or mouse; quick taps still finish one ore via auto-mine.
+    const mineBtn = $('#mine-btn');
+    const mineDown = (e) => {
+      if (!this.started || this.isBlocked()) return;
+      this.audio.unlock();
+      e.preventDefault();
+      try { mineBtn.setPointerCapture?.(e.pointerId); } catch (err) { /* noop */ }
+      mineBtn.classList.add('active');
+      this.game.beginMiningHold();
+    };
+    const mineUp = (e) => {
+      mineBtn.classList.remove('active');
+      this.game.endMiningHold();
+      if (e && e.pointerId != null) { try { mineBtn.releasePointerCapture?.(e.pointerId); } catch (err) { /* noop */ } }
+    };
+    mineBtn.addEventListener('pointerdown', mineDown);
+    mineBtn.addEventListener('pointerup', mineUp);
+    mineBtn.addEventListener('pointercancel', mineUp);
+    mineBtn.addEventListener('lostpointercapture', () => mineUp());
+    mineBtn.addEventListener('contextmenu', (e) => e.preventDefault());
     $('#place-btn').addEventListener('click', () => {
       this.audio.unlock(); this.game.placeGhost();
     });
@@ -223,6 +263,7 @@ export class UI {
       if (!dev) return;
       if (action === 'link') { this.audio.play('click'); this.game.beginLinkFrom(dev); }
       else if (action === 'demolish') { this.game.demolishDevice(dev); }
+      else if (action === 'craft') { this.audio.play('click'); this.game.craftTool(btn.dataset.craft); this.refreshInspector(true); }
       else if (action === 'recipe') { this.game.setRecipe(dev, btn.dataset.recipe); this.refreshInspector(true); }
       else if (action === 'feed') {
         const amount = Number(btn.dataset.amount) || 1;
@@ -250,6 +291,12 @@ export class UI {
       const muted = this.audio.toggleMute();
       $('#menu-sound-state').textContent = muted ? 'OFF' : 'ON';
       if (!muted) this.audio.play('click');
+    });
+    const qualityRow = $('#quality-row');
+    qualityRow?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-quality]'); if (!btn) return;
+      this.audio.unlock(); this.audio.play('click');
+      this.onQualityChange?.(btn.dataset.quality);
     });
     $('#menu-reset').addEventListener('click', () => {
       if (!this.resetArmed) {
@@ -279,6 +326,8 @@ export class UI {
     this.audio.unlock();
     this.audio.play('open');
     this.started = true;
+    this._mineHudKey = '';
+    this._mineHudPct = -1;
     const app = $('#app');
     app.classList.add('started');
     const ss = $('#start-screen');
@@ -294,7 +343,7 @@ export class UI {
     window.setTimeout(() => {
       if (!this.game.started) return;
       if (this.game.state.buildings.length === 0) {
-        this.toast('WELCOME, PIONEER', 'Tap BUILD to place your first Miner on a glowing resource node.', 'info', 4600);
+        this.toast('WELCOME, PIONEER', 'Hold MINE beside a glowing blue iron node to gather ore — then tap the HUB to fabricate tools.', 'info', 5200);
       } else {
         this.toast('WELCOME BACK, PIONEER', 'Your factory is running. Tap BUILD to expand it.', 'info', 3600);
       }
@@ -448,6 +497,75 @@ export class UI {
   }
 
   /* ------------------------------------------------------------------ */
+  /*  Graphics quality + hand-mining feedback                            */
+  /* ------------------------------------------------------------------ */
+  setQuality(level) {
+    this.quality = level;
+    document.querySelectorAll('#quality-row [data-quality]').forEach(btn => {
+      const on = btn.dataset.quality === level;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const desc = $('#quality-desc');
+    if (desc) desc.textContent = QUALITY_DESC[level] || '';
+  }
+
+  updateMiningHUD(m, aimNode, game) {
+    const cross = $('#crosshair');
+    if (!cross || !game) return;
+    const exploring = game.mode !== 'build' && !game.ui?.isBlocked();
+    const target = exploring ? (aimNode || m?.target || null) : null;
+    const holding = !!(exploring && (game.mineHeld || m?.active));
+    const active = !!(m?.active && target);
+    const pct = active ? clamp((m.progress || 0) / Math.max(0.01, game.miningDuration(target)), 0, 1) : 0;
+    const pctPct = Math.round(pct * 100);
+    const stateKey = `${target ? target.id : ''}|${active ? 1 : 0}|${holding ? 1 : 0}`;
+    const mineBtn = $('#mine-btn');
+    if (stateKey !== this._mineHudKey) {
+      this._mineHudKey = stateKey;
+      cross.classList.toggle('target', !!target);
+      cross.classList.toggle('mining', active);
+      if (mineBtn) {
+        mineBtn.classList.toggle('target', !!target);
+        mineBtn.classList.toggle('active', holding);
+        mineBtn.classList.toggle('ready', !!target && !active);
+      }
+      const sub = $('#mine-btn-sub');
+      if (sub) sub.textContent = target ? (ITEMS[target.type]?.short || 'ORE').toUpperCase() : 'NEAR NODE';
+    }
+    if (pctPct !== this._mineHudPct) {
+      this._mineHudPct = pctPct;
+      const p = pct.toFixed(3);
+      const ring = $('#crosshair-ring');
+      if (ring) ring.style.setProperty('--p', p);
+      mineBtn?.style.setProperty('--p', p);
+    }
+    const label = $('#crosshair-label');
+    if (label) {
+      const txt = target
+        ? (active ? `MINING ${pctPct}%` : `${ITEMS[target.type]?.name?.toUpperCase() || 'ORE'} · ${(target.purity || '').toUpperCase()}`)
+        : '';
+      if (label._txt !== txt) {
+        label._txt = txt;
+        label.textContent = txt;
+        label.classList.toggle('show', !!txt);
+      }
+    }
+  }
+
+  miningGain(item, amount, bonus = false) {
+    const host = $('#app') || document.body;
+    const el = document.createElement('div');
+    el.className = `mine-gain${bonus ? ' bonus' : ''}`;
+    el.style.setProperty('--dx', `${(Math.random() - 0.5) * 64}px`);
+    el.innerHTML = `<b>+${amount}</b> ${ITEMS[item]?.name || item}${bonus ? ' <em>BONUS</em>' : ''}`;
+    host.appendChild(el);
+    window.setTimeout(() => el.remove(), 1250);
+    const btn = $('#mine-btn');
+    if (btn) { btn.classList.remove('yield'); void btn.offsetWidth; btn.classList.add('yield'); }
+  }
+
+  /* ------------------------------------------------------------------ */
   /*  Build bar                                                          */
   /* ------------------------------------------------------------------ */
   buildStrip() {
@@ -508,9 +626,11 @@ export class UI {
     // tool cards
     for (const card of this.toolDock.querySelectorAll('.tool-card')) {
       const t = card.dataset.tool;
+      const unlocked = g.isToolUnlocked(t);
       card.classList.toggle('selected', g.mode === 'build' && t === tool);
-      const affordable = t === 'demolish' || t === 'conveyor' || g.canAfford(SPECS[t].cost);
-      card.classList.toggle('unaffordable', !affordable);
+      card.classList.toggle('locked', !unlocked);
+      card.classList.toggle('unaffordable', unlocked && t !== 'demolish' && !g.canAfford(SPECS[t].cost));
+      card.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
     }
     // Bring the active tool into view when it was chosen from outside the dock (e.g. inspector LINK OUTPUT).
     if (g.mode === 'build') {
@@ -564,9 +684,13 @@ export class UI {
     } else {
       $('#reticle-reason').classList.remove('show');
     }
-    // build button pulse
+    // build button pulse / lock state
     const buildBtn = $('#build-btn');
-    if (g.started) buildBtn.classList.toggle('pulse', s.buildings.length === 0);
+    if (buildBtn && g.started) {
+      const locked = !g.hasUnlockedPlacement();
+      buildBtn.classList.toggle('locked', locked);
+      buildBtn.classList.toggle('pulse', !locked && s.buildings.length === 0);
+    }
   }
 
   syncGhostFeedback() {
@@ -620,17 +744,20 @@ export class UI {
     this.refreshStrip(force);
     this.refreshObjective();
     this.refreshPower();
-    // affordability classes (without rebuilding recipe)
-    if (g.state.tool) {
-      for (const card of this.toolDock.querySelectorAll('.tool-card')) {
-        const t = card.dataset.tool;
-        const affordable = t === 'demolish' || t === 'conveyor' || g.canAfford(SPECS[t].cost);
-        card.classList.toggle('unaffordable', !affordable);
-        card.classList.toggle('selected', g.mode === 'build' && t === g.state.tool);
-      }
+    // affordability + unlock classes (without rebuilding recipe)
+    for (const card of this.toolDock.querySelectorAll('.tool-card')) {
+      const t = card.dataset.tool;
+      const unlocked = g.isToolUnlocked(t);
+      card.classList.toggle('locked', !unlocked);
+      card.classList.toggle('unaffordable', unlocked && t !== 'demolish' && !g.canAfford(SPECS[t].cost));
+      card.classList.toggle('selected', g.mode === 'build' && t === g.state.tool);
     }
     const buildBtn = $('#build-btn');
-    if (buildBtn && g.started) buildBtn.classList.toggle('pulse', g.state.buildings.length === 0);
+    if (buildBtn && g.started) {
+      const locked = !g.hasUnlockedPlacement();
+      buildBtn.classList.toggle('locked', locked);
+      buildBtn.classList.toggle('pulse', !locked && g.state.buildings.length === 0);
+    }
     // inventory button badge when milestone newly available? keep simple: pulse button when sheet closed and unshipped items exist
     const invBtn = $('#inventory-btn');
     if (invBtn) invBtn.classList.toggle('bump', false);
@@ -705,7 +832,7 @@ export class UI {
     if (key === this._powerKey) return;
     this._powerKey = key;
     const off = p.consumers.filter(b => !b._powerSource).length;
-    txt.textContent = p.overloaded ? `OVERLOAD ${req} / ${cap} MW` : `${draw} / ${cap} MW`;
+    txt.textContent = `${draw}/${cap} MW`;
     chip.classList.toggle('low', p.overloaded || req > cap);
     chip.classList.toggle('unpowered', !p.overloaded && off > 0);
     chip.title = `Power grid: ${draw} MW used of ${cap} MW · ${off ? off + ' machine(s) out of range — place Power Poles' : 'All machines connected'}`;
@@ -758,7 +885,25 @@ export class UI {
       const delivered = s.hubDelivered.smart_plating || 0;
       const rows = Object.entries(s.hubDelivered).filter(([, v]) => v > 0)
         .map(([k, v]) => this._bufferRow(k, v)).join('');
+      const fab = TOOL_RECIPES.map(r => {
+        const done = !!s.crafted?.[r.id];
+        const afford = g.canAfford(r.cost);
+        const costs = Object.entries(r.cost).map(([k, v]) =>
+          `<span class="fab-cost ${g.count(k) < v ? 'short' : ''}" data-fab-cost="${k}" data-need="${v}">${itemIcon(k)}${v}</span>`
+        ).join('');
+        return `<div class="fab-card ${done ? 'done' : ''} ${!done && !afford ? 'unaffordable' : ''}" data-fab="${r.id}">
+          <span class="fab-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${FAB_ICONS[r.id] || TOOL_ICONS.miner}</svg></span>
+          <div class="fab-main">
+            <div class="fab-name">${r.name}${done ? '<span class="fab-done">✓ ONLINE</span>' : ''}</div>
+            <div class="fab-desc">${r.desc}</div>
+            <div class="fab-costs">${costs}</div>
+          </div>
+          ${done ? '' : `<button class="fab-btn ${afford ? '' : 'unaffordable'}" type="button" data-action="craft" data-craft="${r.id}">${afford ? 'FABRICATE' : 'NEED PARTS'}</button>`}
+        </div>`;
+      }).join('');
       return `
+        <div class="insp-section-title">HUB FABRICATOR</div>
+        <div class="fab-list">${fab}</div>
         <div class="insp-section-title">PHASE I SHIPMENT</div>
         <div class="ship-target"><span data-ship-count>${delivered}</span><small> Smart Plating shipped</small></div>
         <div class="insp-progress" data-ship-prog><i style="width:${Math.min(100, delivered / STAGES[STAGES.length - 1].target * 100)}%"></i></div>
@@ -907,6 +1052,24 @@ export class UI {
     });
 
     if (dev.type === 'hub') {
+      this.inspBody.querySelectorAll('[data-fab]').forEach(card => {
+        const id = card.dataset.fab;
+        const rec = toolRecipeById(id);
+        if (!rec) return;
+        const done = !!s.crafted?.[id];
+        const afford = g.canAfford(rec.cost);
+        card.classList.toggle('done', done);
+        card.classList.toggle('unaffordable', !done && !afford);
+        card.querySelectorAll('[data-fab-cost]').forEach(costEl => {
+          costEl.classList.toggle('short', g.count(costEl.dataset.fabCost) < Number(costEl.dataset.need));
+        });
+        const btn = card.querySelector('.fab-btn');
+        if (btn) {
+          btn.classList.toggle('unaffordable', !afford);
+          const label = afford ? 'FABRICATE' : 'NEED PARTS';
+          if (btn.textContent !== label) btn.textContent = label;
+        }
+      });
       const target = STAGES[STAGES.length - 1].target;
       const delivered = s.hubDelivered.smart_plating || 0;
       const countEl = this.inspBody.querySelector('[data-ship-count]');
@@ -1016,6 +1179,7 @@ export class UI {
     const sig = `${name}|${sub}|${status}|${color || ''}`;
     if (el._sig === sig) return;
     el._sig = sig;
+    el._w = 0; el._h = 0;
     el.querySelector('.wl-name').textContent = name;
     const subEl = el.querySelector('.wl-sub');
     subEl.textContent = sub || '';
@@ -1037,8 +1201,14 @@ export class UI {
     if (v.z < -1 || v.z > 1 || v.x < -1.15 || v.x > 1.15 || v.y < -1.15 || v.y > 1.15) { el.style.display = 'none'; return; }
     const sx = (v.x * 0.5 + 0.5) * W;
     const sy = (-v.y * 0.5 + 0.5) * H;
-    el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    // Measure once per content change so labels never render half-clipped at an edge.
     if (el.style.display !== 'inline-flex') el.style.display = 'inline-flex';
+    if (!el._w) { el._w = el.offsetWidth || 110; el._h = el.offsetHeight || 24; }
+    if (sx - el._w * 0.5 < 4 || sx + el._w * 0.5 > W - 4 || sy > H - 4 || sy - el._h < 4) {
+      el.style.display = 'none';
+      return;
+    }
+    el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
   }
 
   updateWorldLabels() {
@@ -1088,11 +1258,12 @@ export class UI {
       const key = 'hub';
       const el = this._ensureLabel(key, 'bld hubdeliver');
       const showHub = g.mode === 'build' && g.state.tool === 'conveyor';
-      if (showHub) {
+      const hubNear = g.mode !== 'build' && Math.hypot(g.player.x - g.hub.x, g.player.z - g.hub.z) < 19;
+      if (showHub || hubNear) {
         seen.add(key);
-        this._setLabelText(el, 'HUB', 'DELIVERY DOCK', '', '#7bf29a');
-        el.classList.toggle('target', !!g.linkSource);
-        this._placeLabel(el, g.hub.x, g.hub.y + 6.6, g.hub.z, W, H);
+        this._setLabelText(el, 'HUB', showHub ? 'DELIVERY DOCK' : 'TAP TO FABRICATE', '', '#7bf29a');
+        el.classList.toggle('target', showHub ? !!g.linkSource : true);
+        this._placeLabel(el, g.hub.x, g.hub.y + 6.7, g.hub.z, W, H);
       } else if (el.style.display !== 'none') el.style.display = 'none';
     }
 
