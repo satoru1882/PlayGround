@@ -7,11 +7,11 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="description" content="SATISFY — a first-person-style mobile factory builder. Explore an alien frontier, mine resources, connect machines with conveyors and automate a Smart Plating orbital shipment." />
-    <title>SATISFY — Mobile Factory Builder</title>
+    <meta name="description" content="SATISFY — a first-person landscape factory builder. Explore an alien frontier, mine resources, connect machines with conveyors and automate a Smart Plating orbital shipment." />
+    <title>SATISFY — First-Person Factory Builder</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23070b0e'/%3E%3Cpath d='M32 8 56 32 32 56 8 32Z' fill='%23ff7a1a'/%3E%3Cpath d='M32 20 44 32 32 44 20 32Z' fill='%23ffb05e'/%3E%3C/svg%3E" />
-    <script type="module" crossorigin src="./assets/index-8IAsadnY.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DZ49QNUE.css">
+    <script type="module" crossorigin src="./assets/index-Dk-iYabM.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-LdnWR_54.css">
   </head>
   <body>
     <div id="app">
@@ -25,14 +25,14 @@
           <div class="brand-row"><span class="brand-mark"></span>HEXAFOLD <b>// PIONEER 04</b></div>
           <div id="objective-card" class="hud-panel">
             <div class="obj-head">
-              <span class="obj-step" id="obj-step">OBJECTIVE 1/7</span>
-              <span class="obj-tag" id="obj-tag">PHASE I</span>
+              <span class="obj-step" id="obj-step">OBJECTIVE 1/15</span>
+              <span class="obj-tag" id="obj-tag">PHASE I · 1/15</span>
             </div>
-            <div class="obj-title" id="obj-title">Place a Miner</div>
-            <div class="obj-desc" id="obj-desc">Open BUILD, pick MINER and place it on a glowing resource node.</div>
+            <div class="obj-title" id="obj-title">Mine 4 Iron Ore by Hand</div>
+            <div class="obj-desc" id="obj-desc">Walk to the glowing blue iron node and hold MINE (or tap the node) to harvest 4 Iron Ore.</div>
             <div class="obj-progress-row">
               <div class="obj-bar"><i id="obj-bar-fill"></i></div>
-              <span id="obj-count">0 / 1</span>
+              <span id="obj-count">0 / 4</span>
             </div>
           </div>
         </div>
@@ -54,7 +54,11 @@
         </div>
 
         <div id="resource-strip" aria-label="Key resources"></div>
-        <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+        <div id="crosshair" aria-hidden="true">
+          <span id="crosshair-ring"></span>
+          <i></i><i></i><i></i><i></i><b></b>
+          <span id="crosshair-label"></span>
+        </div>
       </div>
 
       <!-- ============================= BUILD MODE CHROME ============================= -->
@@ -82,6 +86,12 @@
       </div>
 
       <div id="explore-buttons" class="game-control">
+        <button id="mine-btn" type="button" aria-label="Hold to mine the targeted resource node">
+          <span class="mine-ring" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3.5c2.6.6 4.6 2.4 5.5 4.9l-2.7 1.2a5.2 5.2 0 0 0-3.3-3.3l.5-2.8Z"/><path d="m13.4 7.6 3 1.2-7.2 11.7-4.1-2.3L12.3 6.5l1.1 1.1Z"/><path d="m5.1 18.2 4.1 2.3"/></svg>
+          <span id="mine-btn-label">MINE</span>
+          <small id="mine-btn-sub">NEAR NODE</small>
+        </button>
         <button id="jump-btn" type="button" aria-label="Jump">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
           <span>JUMP</span>
@@ -141,7 +151,7 @@
           <div class="start-kicker"><i></i> MOBILE FACTORY BUILDER</div>
           <h1 class="logo" aria-label="Satisfy">SATIS<span>FY</span></h1>
           <div class="logo-sub">ORBITAL INDUSTRIAL INITIATIVE</div>
-          <p class="start-copy">Planetfall complete, Pioneer. Mine the frontier, wire up machines, and build an automated factory that ships Smart Plating into orbit.</p>
+          <p class="start-copy">Planetfall complete, Pioneer. Mine ore by hand, fabricate tools at the HUB, then wire up an automated factory that ships Smart Plating into orbit.</p>
           <div class="start-features">
             <div class="feat">
               <span class="feat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 2.5 3 13.5 0 16M12 4c-3 2.5-3 13.5 0 16"/></svg></span>
@@ -149,7 +159,7 @@
             </div>
             <div class="feat">
               <span class="feat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6M9 9h6"/></svg></span>
-              <div><b>BUILD</b><small>Miners, belts &amp; machines</small></div>
+              <div><b>MINE &amp; CRAFT</b><small>Tools from the HUB</small></div>
             </div>
             <div class="feat">
               <span class="feat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c2.5 4 4 7.5 4 11a4 4 0 0 1-8 0c0-1.6.7-3.2 1.7-4.7.4 1.8 1.3 2.4 2.3 2.4 1.2-2.4.8-5.3 0-8.7Z"/><path d="M12 22v-4"/></svg></span>
@@ -160,9 +170,9 @@
             <span>START GAME</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
           </button>
-          <div class="start-foot" id="start-foot">FREE ROAM · AUTOSAVE · TOUCH + KEYBOARD</div>
+          <div class="start-foot" id="start-foot">LANDSCAPE · TOUCH CONTROLS · AUTOSAVE</div>
         </div>
-        <div class="start-version">BUILD 1.0.4 <span>//</span> HEXAFOLD ENGINE</div>
+        <div class="start-version">BUILD 1.1.0 <span>//</span> HEXAFOLD ENGINE</div>
       </section>
 
       <!-- ============================= INVENTORY SHEET ============================= -->
@@ -203,11 +213,20 @@
             <button id="menu-resume" class="menu-btn primary" type="button">RESUME <span>→</span></button>
             <button id="menu-save" class="menu-btn" type="button">SAVE NOW <span id="menu-save-note">AUTOSAVE ON</span></button>
             <button id="menu-sound" class="menu-btn" type="button">SOUND <span id="menu-sound-state">ON</span></button>
+            <div class="sheet-section-title">GRAPHICS QUALITY</div>
+            <div class="quality-row" id="quality-row" role="group" aria-label="Graphics quality">
+              <button class="quality-btn" type="button" data-quality="low">LOW<small>SPEED</small></button>
+              <button class="quality-btn" type="button" data-quality="medium">MEDIUM<small>BALANCED</small></button>
+              <button class="quality-btn" type="button" data-quality="high">HIGH<small>BEST VISUALS</small></button>
+            </div>
+            <div class="quality-desc" id="quality-desc">Soft shadows, light bloom and full resolution.</div>
             <div class="sheet-section-title">FIELD MANUAL</div>
             <div class="manual">
-              <div><b>MOVE</b><span>Left stick or WASD. Drag the world to look around. On desktop, B opens build mode and Space jumps.</span></div>
-              <div><b>BUILD</b><span>Pick a machine, steer the ghost with the stick, rotate with R and tap PLACE. Tap a placed building to inspect it.</span></div>
-              <div><b>CONVEY</b><span>Choose CONVEYOR, tap the source machine, then the destination. Tap the same machine again or empty ground to cancel.</span></div>
+              <div><b>MOVE</b><span>Left stick or WASD. Drag the world to look around. Tap JUMP to hop; on desktop B opens build mode, M mines and Space jumps.</span></div>
+              <div><b>MINE</b><span>Walk up to a glowing resource node, aim at it and hold MINE (or tap the node). Release to stop; the Pioneer Drill halves mining time and can pop bonus ore.</span></div>
+              <div><b>CRAFT</b><span>Tap the HUB to open its FABRICATOR. Craft tool kits with mined ore to unlock Miners, Smelters, Conveyors and more.</span></div>
+              <div><b>BUILD</b><span>Pick an unlocked machine, steer the ghost with the stick, rotate with R and tap PLACE. Tap a placed building to inspect it.</span></div>
+              <div><b>CONVEY</b><span>Choose BELT, tap the source machine, then the destination. Tap the same machine again or empty ground to cancel.</span></div>
               <div><b>FEED</b><span>Tap a machine to hand-feed ingredients from your pack. Use +1 or +5, or automate with belts.</span></div>
               <div><b>POWER</b><span>The HUB powers machines within 17 m. POWER POLES extend the grid by 13 m each and chain together.</span></div>
               <div><b>SHIP</b><span>Link a machine producing Smart Plating to the HUB to ship it into orbit and complete Phase I.</span></div>
