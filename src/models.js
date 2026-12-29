@@ -988,221 +988,303 @@ function makeTextSprite(text, sub) {
 
 export function buildHub() {
   const g = new THREE.Group();
-  addContactShadow(g, 6.1);
-  const orange = M(COL.orange, { roughness: 0.42, metalness: 0.38 });
-  // Large curved hull panels skip the UV paint map so highlights stay clean.
-  const hullPaint = M(COL.orange, { roughness: 0.36, metalness: 0.5, smooth: true, envMapIntensity: 1.15 });
-  const capsulePaint = M(COL.light, { roughness: 0.3, metalness: 0.55, smooth: true, envMapIntensity: 1.4 });
-  const orangeLight = M(COL.orangeHi, { roughness: 0.4, metalness: 0.35 });
-  const orangeDark = M(COL.orangeDark, { roughness: 0.5, metalness: 0.35 });
-  const dark = M(COL.dark, { roughness: 0.48, metalness: 0.68 });
-  const darker = M(COL.darker, { roughness: 0.55, metalness: 0.6 });
-  const steel = M(COL.steel, { roughness: 0.36, metalness: 0.8 });
-  const light = M(COL.light, { roughness: 0.45, metalness: 0.4 });
-  const concrete = M(0xa3a19a, { roughness: 0.92, metalness: 0.02 });
-  const concreteDark = M(0x75746e, { roughness: 0.95, metalness: 0.02 });
-  const yellow = M(COL.rail, { roughness: 0.6, metalness: 0.2 });
-  const glassMat = glow(0x4cdcff, 0.9, 0x08222f);
+  addContactShadow(g, 6.25);
 
-  // landing platform
-  addCyl(g, 5.0, 5.15, 0.24, 48, concreteDark, 0, 0.05, 0);
-  addCyl(g, 4.6, 4.7, 0.36, 48, concrete, 0, 0.3, 0);
-  addCyl(g, 4.82, 4.86, 0.06, 48, concreteDark, 0, 0.46, 0);
-  addTorus(g, 4.42, 0.07, orange, 0, 0.5, 0, Math.PI / 2, 0, 0, 6, 48);
-  addTorus(g, 3.6, 0.035, yellow, 0, 0.5, 0, Math.PI / 2, 0, 0, 6, 48);
+  // Enamel + metal palette: pearl ceramic panels, burnt orange accents, dark
+  // gunmetal structure and brass trims keep the HUB bright but refined.
+  const enamel = (color, opts = {}) => new THREE.MeshPhysicalMaterial({
+    color, roughness: 0.34, metalness: 0.2, clearcoat: 0.72, clearcoatRoughness: 0.24,
+    envMapIntensity: 1.25, ...opts,
+  });
+  const orange = enamel(COL.orange, { roughness: 0.38, metalness: 0.26 });
+  const orangeDeep = enamel(COL.orangeDark, { roughness: 0.42, metalness: 0.3 });
+  const amber = enamel(0xf5a34a, { roughness: 0.36, metalness: 0.38 });
+  const pearl = enamel(0xece7dc, { roughness: 0.3, metalness: 0.15 });
+  const pearlWarm = enamel(0xd9d2c4, { roughness: 0.38, metalness: 0.18 });
+  const graphite = M(0x232a31, { roughness: 0.45, metalness: 0.68 });
+  const darkSteel = M(0x3a444e, { roughness: 0.4, metalness: 0.78 });
+  const steel = M(COL.steel, { roughness: 0.32, metalness: 0.86 });
+  const brass = enamel(0xd0a05a, { roughness: 0.3, metalness: 0.82 });
+  const concrete = M(0xa3a19a);
+  const concreteDark = M(0x75746e);
+  const glass = M(0x092533, { roughness: 0.12, metalness: 0.62, emissive: 0x39c9f0, emissiveIntensity: 1.2, smooth: true });
+  const glassDim = M(0x0a1c26, { roughness: 0.18, metalness: 0.6, emissive: 0x1d8bb0, emissiveIntensity: 0.65, smooth: true });
+  const warmGlow = glow(0xffb25c, 2.2, 0x2a1404);
+  const warmSoft = glow(0xffd29a, 1.4, 0x2a1a0a);
+  const cyanGlow = glow(0x73e3ff, 1.7, 0x0b2632);
+  const mastBeaconMat = glow(0xff6a42, 2.2, 0x2a0804);
+  const topBeaconMat = glow(0xffb060, 2.6, 0x2a1204);
+
+  const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+    m.castShadow = true; m.receiveShadow = true; g.add(m);
+    return m;
+  };
+  const round = (rt, rb, h, mat, x = 0, y = 0, z = 0, seg = 56, rx = 0, ry = 0, rz = 0) =>
+    add(new THREE.CylinderGeometry(rt, rb, h, seg), mat, x, y, z, rx, ry, rz);
+  const prism = (rt, rb, h, mat, x = 0, y = 0, z = 0, seg = 8, rot = Math.PI / 8) => {
+    const geo = new THREE.CylinderGeometry(rt, rb, h, seg).toNonIndexed();
+    geo.computeVertexNormals();
+    return add(geo, mat, x, y, z, 0, rot, 0);
+  };
+  const rbox = (w, h, d, r, mat, x, y, z, ry = 0, rx = 0, rz = 0) =>
+    add(new RoundedBoxGeometry(w, h, d, 4, Math.min(r, Math.min(w, h, d) * 0.48)), mat, x, y, z, rx, ry, rz);
+
+  /* ---------------- landing pad ---------------- */
+  const DECK = 0.62;
+  round(5.06, 5.22, 0.12, graphite, 0, 0.06, 0, 72);
+  round(4.92, 5.06, 0.24, concreteDark, 0, 0.24, 0, 72);
+  round(4.58, 4.76, 0.26, concrete, 0, 0.49, 0, 72);
+  add(new THREE.TorusGeometry(4.72, 0.06, 8, 96), darkSteel, 0, DECK, 0, Math.PI / 2);
+  add(new THREE.TorusGeometry(4.46, 0.028, 8, 96), orange, 0, DECK + 0.012, 0, Math.PI / 2);
+  add(new THREE.TorusGeometry(3.16, 0.032, 8, 96), brass, 0, DECK + 0.012, 0, Math.PI / 2);
+  add(new THREE.TorusGeometry(2.98, 0.05, 8, 96), concreteDark, 0, DECK + 0.008, 0, Math.PI / 2);
+
+  // radial brass inlays across the concrete apron
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + Math.PI / 16;
+    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.32) continue;
+    addBox(g, 0.034, 0.014, 1.22, brass, Math.sin(a) * 3.84, DECK + 0.012, Math.cos(a) * 3.84, a);
+  }
+  // rim bolts
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    round(0.07, 0.085, 0.05, darkSteel, Math.sin(a) * 4.57, DECK + 0.02, Math.cos(a) * 4.57, 10);
+  }
+  // warm bollard lights around the apron
   for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    addBox(g, 0.55, 0.06, 0.16, i % 2 ? yellow : darker, Math.sin(a) * 4.05, 0.51, Math.cos(a) * 4.05, a);
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.36) continue;
+    const bx = Math.sin(a) * 4.28, bz = Math.cos(a) * 4.28;
+    round(0.1, 0.14, 0.2, graphite, bx, DECK + 0.1, bz, 16);
+    add(new THREE.TorusGeometry(0.115, 0.024, 8, 20), brass, bx, DECK + 0.2, bz, Math.PI / 2);
+    round(0.07, 0.085, 0.09, warmSoft, bx, DECK + 0.25, bz, 16);
   }
-  // rim lights
-  const rimGlow = glow(0xff8a2a, 2.2, 0x2a1304);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    addBox(g, 0.34, 0.12, 0.14, rimGlow, Math.sin(a) * 4.6, 0.54, Math.cos(a) * 4.6, a);
-  }
-  // central pedestal
-  addCyl(g, 2.5, 2.7, 0.42, 8, dark, 0, 0.66, 0);
-  addCyl(g, 2.15, 2.35, 0.36, 8, steel, 0, 1.02, 0);
-  // lander lower skirt
-  addCyl(g, 1.85, 2.05, 0.5, 8, darker, 0, 1.4, 0);
-  // hull
-  addCyl(g, 1.22, 1.75, 3.5, 10, hullPaint, 0, 3.3, 0);
-  addCyl(g, 1.5, 1.73, 0.26, 8, steel, 0, 2.26, 0);
-  addTorus(g, 1.54, 0.055, orangeLight, 0, 2.42, 0, Math.PI / 2, 0, 0, 6, 32);
-  addCyl(g, 1.33, 1.47, 0.2, 8, orangeDark, 0, 4.92, 0);
-  // white command capsule
-  addSphere(g, 1.24, capsulePaint, 0, 5.22, 0, 1, 1.05, 1, 24);
-  addTorus(g, 0.98, 0.13, glassMat, 0, 5.42, 0, Math.PI / 2, 0, 0, 8, 32);
-  addTorus(g, 1.14, 0.05, orange, 0, 5.05, 0, Math.PI / 2, 0, 0, 6, 32);
-  // windows
-  const winMat = glow(0x52dcff, 1.2, 0x08222f);
-  for (const a of [-0.62, 0, 0.62]) {
-    const r = 1.56;
-    addBox(g, a === 0 ? 0.52 : 0.44, 0.62, 0.1, winMat, Math.sin(a) * r, 3.7, Math.cos(a) * r, a);
-    addBox(g, a === 0 ? 0.64 : 0.56, 0.74, 0.06, darker, Math.sin(a) * (r - 0.045), 3.7, Math.cos(a) * (r - 0.045), a);
-  }
-  // hatch
-  addBox(g, 0.84, 1.25, 0.15, darker, 0, 2.0, 1.69);
-  addBox(g, 0.62, 1.02, 0.09, orangeDark, 0, 2.0, 1.77);
-  addBox(g, 0.1, 0.3, 0.08, yellow, 0.2, 2.0, 1.83);
-  // landing legs
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    addStrut(g, [sx * 1.25, 1.65, sz * 1.25], [sx * 2.85, 0.58, sz * 2.85], 0.14, dark, 8);
-    addStrut(g, [sx * 1.55, 0.72, sz * 1.55], [sx * 2.6, 0.58, sz * 2.6], 0.1, steel, 8);
-    addCyl(g, 0.42, 0.5, 0.2, 10, dark, sx * 2.85, 0.58, sz * 2.85);
-    addCyl(g, 0.24, 0.3, 0.16, 8, orange, sx * 2.85, 0.72, sz * 2.85);
-  }
-  // cargo containers
-  addBox(g, 1.15, 1.05, 1.65, orange, 2.65, 1.08, 0.35, 0.55);
-  addBox(g, 1.17, 0.14, 1.67, dark, 2.65, 1.24, 0.35, 0.55);
-  addBox(g, 1.17, 0.14, 1.67, yellow, 2.65, 1.08, 0.35, 0.55);
-  addBox(g, 0.95, 0.85, 1.25, steel, -2.6, 1.05, -0.2, -0.45);
-  addBox(g, 0.97, 0.12, 1.27, orangeDark, -2.6, 1.25, -0.2, -0.45);
-  // antenna mast
-  addStrut(g, [-2.15, 0.55, -2.2], [-2.15, 7.2, -2.2], 0.075, dark, 6);
-  addBox(g, 1.15, 0.08, 0.08, steel, -2.15, 6.2, -2.2);
-  addBox(g, 0.75, 0.08, 0.08, steel, -2.15, 6.65, -2.2);
-  const mastBeaconMat = glow(0xff5a36, 2.4, 0x2a0804);
-  addSphere(g, 0.16, mastBeaconMat, -2.15, 7.3, -2.2, 1, 1, 1, 10);
-  // dish with mount, feed struts and receiver horn
-  addStrut(g, [-2.02, 5.26, -2.1], [-1.85, 5.55, -1.95], 0.06, dark, 12);
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.72, 36, 22, 0, Math.PI * 2, 0, Math.PI * 0.38), steel);
-  dish.position.set(-1.85, 5.55, -1.95); dish.rotation.set(1.05, 0.5, -0.4); dish.castShadow = true; dish.receiveShadow = true; g.add(dish);
-  addSphere(g, 0.09, dark, -2.02, 5.86, -1.64, 1, 1, 1, 16);
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    addStrut(g, [-1.85 + Math.cos(a) * 0.36, 5.55 + Math.sin(a) * 0.36, -1.95 + 0.08], [-2.02, 5.86, -1.64], 0.018, steel, 8);
-  }
-  // roof mast and beacon on capsule
-  addCyl(g, 0.05, 0.07, 1.9, 6, dark, 0.25, 7.05, 0.1);
-  const topBeaconMat = glow(0xff7a2a, 2.6, 0x2a1004);
-  addSphere(g, 0.14, topBeaconMat, 0.25, 8.06, 0.1, 1, 1, 1, 10);
-  addTorus(g, 0.35, 0.035, orange, 0.25, 7.7, 0.1, Math.PI / 2, 0, 0, 5, 16);
 
-  // input dock
-  addBox(g, 1.75, 0.95, 1.25, dark, 0, 0.92, 3.72);
-  addBox(g, 1.9, 0.2, 1.4, orange, 0, 1.44, 3.72);
-  addBox(g, 1.0, 0.55, 0.12, darker, 0, 1.05, 4.36);
-  addPort(g, 0, 1.38, 4.15, 1, true);
-  addHazardStripe(g, 1.25, 0.16, 0, 1.55, 4.32);
-
-  // --- high-poly structural detail -----------------------------------
-  // radial paving seams and a bolted perimeter flange on the platform
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    addBox(g, 0.035, 0.02, 1.72, concreteDark, Math.sin(a) * 3.48, 0.492, Math.cos(a) * 3.48, a);
-  }
-  addBoltRing(g, 4.36, 36, steel, 0, 0.5, 0, 0.055, 0.045);
-  addTorus(g, 3.0, 0.035, concreteDark, 0, 0.492, 0, Math.PI / 2, 0, 0, 8, 96);
-  // perimeter safety rail with an opening toward the cargo dock (+z)
+  // curved perimeter rail (rear half only; the dock opens toward +z)
   {
-    const railN = 22, gapHalf = 0.34;
-    const pts = [];
-    for (let i = 0; i <= railN; i++) {
-      const a = gapHalf + (i / railN) * (Math.PI * 2 - gapHalf * 2);
-      const x = Math.sin(a) * 4.55, z = Math.cos(a) * 4.55;
-      pts.push([x, z]);
-      addStrut(g, [x, 0.5, z], [x, 1.05, z], 0.028, steel, 8);
-      if (i > 0) {
-        const p = pts[i - 1];
-        addStrut(g, [p[0], 1.05, p[1]], [x, 1.05, z], 0.032, steel, 10);
-        addStrut(g, [p[0], 0.8, p[1]], [x, 0.8, z], 0.02, steel, 8);
+    const railMat = darkSteel;
+    const N = 22, gap = 0.68, r = 4.36, top = DECK + 0.48;
+    let prev = null;
+    for (let i = 0; i <= N; i++) {
+      const a = gap + (i / N) * (Math.PI * 2 - gap * 2);
+      const p = [Math.sin(a) * r, Math.cos(a) * r];
+      addStrut(g, [p[0], DECK, p[1]], [p[0], top, p[1]], 0.024, railMat, 8);
+      if (prev) {
+        addStrut(g, [prev[0], top, prev[1]], [p[0], top, p[1]], 0.03, brass, 10);
+        addStrut(g, [prev[0], DECK + 0.24, prev[1]], [p[0], DECK + 0.24, p[1]], 0.018, railMat, 8);
       }
+      prev = p;
     }
   }
-  // pedestal buttress ribs and service pipes
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    addStrut(g, [Math.sin(a) * 2.52, 0.56, Math.cos(a) * 2.52], [Math.sin(a) * 2.32, 1.22, Math.cos(a) * 2.32], 0.06, dark, 10);
+
+  /* ---------------- stepped octagonal pedestal ---------------- */
+  prism(3.02, 3.18, 0.16, darkSteel, 0, 0.7, 0);            // 0.62 → 0.78
+  prism(2.62, 2.84, 0.2, orangeDeep, 0, 0.88, 0);            // 0.78 → 0.98
+  prism(2.24, 2.42, 0.16, pearlWarm, 0, 1.06, 0);            // 0.98 → 1.14
+  add(new THREE.TorusGeometry(2.22, 0.045, 8, 80), brass, 0, 1.13, 0, Math.PI / 2);
+  add(new THREE.TorusGeometry(3.0, 0.035, 8, 96), orange, 0, 0.79, 0, Math.PI / 2);
+  // corner keystones on the pedestal
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const r = 2.58;
+    rbox(0.28, 0.36, 0.34, 0.07, graphite, Math.sin(a) * r, 0.84, Math.cos(a) * r, a);
+    round(0.13, 0.16, 0.12, brass, Math.sin(a) * r, 1.03, Math.cos(a) * r, 14);
   }
-  addTorus(g, 2.42, 0.06, steel, 0, 0.92, 0, Math.PI / 2, 0, 0, 8, 72);
+
+  /* ---------------- central elevator tower ---------------- */
+  // lower collar + faceted pearl shaft (faces centered at k*45°, +z is the entry face)
+  prism(1.92, 2.04, 0.26, orange, 0, 1.27, 0);               // 1.14 → 1.40
+  prism(1.6, 1.86, 2.0, pearl, 0, 2.39, 0);                  // 1.39 → 3.39
+  prism(1.7, 1.76, 0.12, brass, 0, 1.46, 0);                 // thin brass belt
+  prism(1.57, 1.67, 0.16, orangeDeep, 0, 3.35, 0);           // top collar
+
+  // 8 ribbed corner fins highlight the faceted silhouette
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const r = 1.78;
+    rbox(0.13, 1.86, 0.17, 0.045, orangeDeep, Math.sin(a) * r, 2.43, Math.cos(a) * r, a);
+    rbox(0.16, 0.1, 0.2, 0.04, brass, Math.sin(a) * r, 3.28, Math.cos(a) * r, a);
+    // flying buttress leg down to the pedestal
+    const sx = Math.sin(a), sz = Math.cos(a);
+    addStrut(g, [sx * 2.6, 1.02, sz * 2.6], [sx * 1.86, 2.12, sz * 1.86], 0.062, darkSteel, 12);
+    round(0.17, 0.21, 0.13, graphite, sx * 2.6, 1.02, sz * 2.6, 18);
+    add(new THREE.SphereGeometry(0.1, 16, 12), brass, sx * 1.86, 2.12, sz * 2.12);
+  }
+
+  // inset windows / elevator door on each face
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const sa = Math.sin(a), ca = Math.cos(a);
+    if (k === 0) {
+      // main elevator doorway facing the arrival dock
+      rbox(0.86, 1.42, 0.12, 0.045, graphite, 0, 2.38, 1.55);
+      rbox(0.66, 1.24, 0.1, 0.05, orangeDeep, 0, 2.35, 1.61);
+      rbox(0.27, 0.88, 0.07, 0.03, glass, 0, 2.42, 1.665);
+      addBox(g, 0.04, 0.86, 0.05, brass, -0.17, 2.42, 1.69);
+      addBox(g, 0.04, 0.86, 0.05, brass, 0.17, 2.42, 1.69);
+      addBox(g, 0.62, 0.06, 0.1, pearlWarm, 0, 3.04, 1.64);
+    } else {
+      const wide = 0.7, tall = 1.05;
+      rbox(wide + 0.14, tall + 0.14, 0.1, 0.04, graphite, sa * 1.55, 2.42, ca * 1.55, a);
+      rbox(wide, tall, 0.08, 0.035, k % 2 ? glass : glassDim, sa * 1.6, 2.42, ca * 1.6, a);
+      // window mullions
+      addBox(g, 0.045, tall - 0.04, 0.06, darkSteel, sa * 1.635, 2.42, ca * 1.635, a);
+      addBox(g, wide - 0.04, 0.045, 0.06, darkSteel, sa * 1.64, 2.42, ca * 1.64, a);
+      // little brass sill
+      rbox(wide + 0.2, 0.06, 0.12, 0.025, brass, sa * 1.6, 1.86, ca * 1.6, a);
+    }
+  }
+
+  // services wrapped around the shaft: slim copper feed pipes up the rear corners
+  for (const a of [Math.PI * 0.72, -Math.PI * 0.72]) {
+    const sa = Math.sin(a), ca = Math.cos(a);
+    addPipe(g, [sa * 1.83, 1.45, ca * 1.83], [sa * 2.0, 3.39, ca * 2.0], 0.052, brass, darkSteel);
+    addBox(g, 0.24, 0.16, 0.26, darkSteel, sa * 1.92, 3.36, ca * 1.92, a);
+  }
+
+  /* ---------------- glass observation gallery ---------------- */
+  prism(1.9, 2.04, 0.2, pearl, 0, 3.53, 0);                  // 3.43 → 3.63
+  add(new THREE.TorusGeometry(1.92, 0.04, 8, 96), orange, 0, 3.64, 0, Math.PI / 2);
+  prism(1.5, 1.62, 0.64, glass, 0, 3.95, 0, 16, Math.PI / 16); // 3.63 → 4.27
+  // vertical mullions around the gallery
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + Math.PI / 16;
+    addBox(g, 0.05, 0.68, 0.06, graphite, Math.sin(a) * 1.65, 3.95, Math.cos(a) * 1.65, a);
+  }
+  // warm under-gallery light ring
+  add(new THREE.TorusGeometry(1.8, 0.036, 8, 96), warmSoft, 0, 3.66, 0, Math.PI / 2);
+  // gallery roof ring and crown base
+  prism(1.94, 1.74, 0.2, pearl, 0, 4.37, 0);                 // 4.27 → 4.47
+  add(new THREE.TorusGeometry(1.84, 0.034, 8, 96), brass, 0, 4.29, 0, Math.PI / 2);
+  // slim gallery handrail / sensor antennae
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    addStrut(g, [Math.sin(a) * 1.76, 4.45, Math.cos(a) * 1.76], [Math.sin(a) * 1.76, 4.62, Math.cos(a) * 1.76], 0.022, darkSteel, 8);
+  }
+  add(new THREE.TorusGeometry(1.76, 0.03, 8, 96), darkSteel, 0, 4.62, 0, Math.PI / 2);
+
+  /* ---------------- sculpted crown + tether spire ---------------- */
+  prism(0.6, 1.86, 1.02, pearl, 0, 4.98, 0);                 // 4.47 → 5.49
+  // amber rim at the crown's foot and brass ribs up the roof facets
+  add(new THREE.TorusGeometry(1.87, 0.028, 8, 96), orange, 0, 4.5, 0, Math.PI / 2);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const sa = Math.sin(a), ca = Math.cos(a);
+    addStrut(g, [sa * 1.84, 4.5, ca * 1.84], [sa * 0.62, 5.46, ca * 0.62], 0.035, brass, 10);
+  }
+  // crown lantern collar
+  prism(0.74, 0.84, 0.17, orangeDeep, 0, 5.56, 0);           // 5.47 → 5.65
+  add(new THREE.TorusGeometry(0.78, 0.035, 8, 64), brass, 0, 5.64, 0, Math.PI / 2);
+  // octagonal lantern room
+  prism(0.4, 0.5, 0.38, glass, 0, 5.84, 0);                  // 5.65 → 6.03
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    addBox(g, 0.04, 0.4, 0.05, graphite, Math.sin(a) * 0.51, 5.84, Math.cos(a) * 0.51, a);
+  }
+  // hat + spire
+  prism(0.12, 0.56, 0.36, pearl, 0, 6.21, 0);                // 6.03 → 6.39
+  add(new THREE.TorusGeometry(0.57, 0.028, 8, 48), orange, 0, 6.05, 0, Math.PI / 2);
+  round(0.1, 0.15, 0.22, amber, 0, 6.49, 0, 24);
+  round(0.035, 0.085, 1.34, steel, 0, 7.2, 0, 20);
+  add(new THREE.TorusGeometry(0.34, 0.032, 8, 40), brass, 0, 6.8, 0, Math.PI / 2);
+  add(new THREE.TorusGeometry(0.24, 0.026, 8, 40), brass, 0, 7.25, 0, Math.PI / 2);
+  const beacon = new THREE.SphereGeometry(0.17, 20, 16);
+  add(beacon, topBeaconMat, 0, 7.92, 0);
+  round(0.0, 0.075, 0.42, amber, 0, 8.26, 0, 16);
+
+  /* ---------------- arrival dock + canopy (the HUB input) ---------------- */
+  rbox(2.05, 0.72, 1.58, 0.13, graphite, 0, 0.94, 3.66);
+  rbox(0.16, 0.54, 1.28, 0.045, orange, -0.97, 0.98, 3.64);
+  rbox(0.16, 0.54, 1.28, 0.045, orange, 0.97, 0.98, 3.64);
+  rbox(1.92, 0.12, 1.42, 0.045, darkSteel, 0, 1.36, 3.66);
+  // roller bed
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.3;
-    addCyl(g, 0.085, 0.085, 1.4, 18, steel, Math.sin(a) * 2.0, 1.0, Math.cos(a) * 2.0, 0, 0, 0.35 * Math.cos(a));
+    addCyl(g, 0.085, 0.085, 1.4, 20, i % 2 ? steel : darkSteel, 0, 1.45, 3.14 + i * 0.2, 0, 0, Math.PI / 2);
   }
-  // hull panel seams, rivet bands and equipment bays
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    addBox(g, 0.07, 3.15, 0.09, orangeDark, Math.sin(a) * 1.52, 3.28, Math.cos(a) * 1.52, a, 0, 0);
+  for (const sx of [-0.79, 0.79]) {
+    rbox(0.09, 0.2, 1.44, 0.035, pearlWarm, sx, 1.48, 3.69);
+    rbox(0.045, 0.05, 1.22, 0.02, orange, sx, 1.6, 3.69);
   }
-  for (const [y, r] of [[2.62, 1.6], [3.42, 1.49], [4.3, 1.4]]) {
-    addTorus(g, r, 0.04, steel, 0, y, 0, Math.PI / 2, 0, 0, 8, 64);
-  }
-  for (const a of [1.42, -1.42]) {
-    const rx = Math.sin(a) * 1.53, rz = Math.cos(a) * 1.53;
-    addBox(g, 0.78, 0.95, 0.14, dark, rx, 3.3, rz, a);
-    addBox(g, 0.6, 0.72, 0.06, orangeDark, rx * 1.05, 3.3, rz * 1.05, a);
-    addBoltRing(g, 0.34, 4, steel, rx * 1.08, 3.3, rz * 1.08, 0.035, 0.05, Math.PI / 2, a, 0);
-  }
-  // RCS thruster pods on the cardinal faces of the hull
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const px = Math.sin(a) * 1.66, pz = Math.cos(a) * 1.66;
-    addBox(g, 0.46, 0.42, 0.34, dark, px, 2.42, pz, a);
-    addCyl(g, 0.13, 0.2, 0.22, 20, steel, px * 1.14, 2.3, pz * 1.14, 0, 0, 0);
-    addCyl(g, 0.09, 0.16, 0.06, 20, glow(0x7fe2ff, 1.4, 0x0a1a22), px * 1.19, 2.18, pz * 1.19);
-  }
-  // command capsule docking ring, RCS blocks and sensor domes
-  addTorus(g, 0.48, 0.1, steel, 0, 6.36, 0, Math.PI / 2, 0, 0, 12, 56);
-  addTorus(g, 0.7, 0.05, orange, 0, 6.06, 0, Math.PI / 2, 0, 0, 8, 56);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const px = Math.sin(a) * 1.25, pz = Math.cos(a) * 1.25;
-    addBox(g, 0.3, 0.26, 0.26, dark, px, 5.02, pz, a);
-    addCyl(g, 0.06, 0.11, 0.16, 16, steel, px * 1.14, 5.02, pz * 1.14, 0, 0, 0.6 * Math.sin(a));
-  }
-  addSphere(g, 0.22, steel, 0.72, 4.88, 0.62, 1, 0.7, 1, 20);
-  addSphere(g, 0.18, glassMat, 0.72, 4.88, 0.78, 1, 0.7, 0.5, 18);
-  // hydraulic landing leg detail
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    addSphere(g, 0.22, dark, sx * 1.25, 1.65, sz * 1.25, 1, 1, 1, 20);
-    addStrut(g, [sx * 1.25, 1.82, sz * 1.25], [sx * 2.85, 0.74, sz * 2.85], 0.06, steel, 12);
-    addBoltRing(g, 0.31, 8, steel, sx * 2.85, 0.69, sz * 2.85, 0.04, 0.05);
-    addBox(g, 0.62, 0.07, 0.24, yellow, sx * 2.65, 0.66, sz * 2.65, Math.atan2(sx, sz));
-  }
-  // cargo container ribs, second stack crate and tie-downs
-  for (let i = 0; i < 5; i++) {
-    addBox(g, 1.18, 0.08, 0.07, orangeDark, 2.65, 0.72 + i * 0.2, 1.08, 0.55);
-  }
-  addBox(g, 0.92, 0.58, 1.15, orangeDark, 2.62, 1.94, 0.34, 0.55);
-  addBox(g, 0.96, 0.1, 1.19, steel, 2.62, 2.22, 0.34, 0.55);
-  addBox(g, 1.0, 0.2, 1.3, dark, -2.6, 0.56, -0.2, -0.45);
-  addBox(g, 0.98, 0.14, 1.28, yellow, -2.6, 1.35, -0.2, -0.45);
-  // antenna mast lattice and cross elements
-  for (const y of [5.4, 6.2, 6.9]) {
-    const w = y < 6 ? 0.42 : 0.3;
-    addStrut(g, [-2.15 - w, y, -2.2], [-2.15 + w, y, -2.2], 0.03, steel, 10);
-    addStrut(g, [-2.15, y, -2.2 - w], [-2.15, y, -2.2 + w], 0.03, steel, 10);
-  }
-  addStrut(g, [-2.56, 5.4, -2.2], [-2.15, 6.2, -2.2], 0.022, steel, 8);
-  addStrut(g, [-1.74, 5.4, -2.2], [-2.15, 6.2, -2.2], 0.022, steel, 8);
-  addStrut(g, [-2.42, 6.2, -2.2], [-2.15, 6.9, -2.2], 0.022, steel, 8);
-  addStrut(g, [-1.88, 6.2, -2.2], [-2.15, 6.9, -2.2], 0.022, steel, 8);
-  addSphere(g, 0.1, steel, -2.15, 6.0, -2.2, 1, 1, 1, 16);
-  // dock roller bed, control pedestal and overhead canopy
-  for (let i = 0; i < 7; i++) addCyl(g, 0.11, 0.11, 1.3, 20, steel, 0, 1.56, 3.22 + i * 0.19, 0, 0, Math.PI / 2);
-  for (const sx of [-1.06, 1.06]) addBox(g, 0.1, 0.34, 1.5, dark, sx, 1.58, 3.76);
-  addBox(g, 0.42, 1.15, 0.36, dark, 1.5, 0.78, 3.9, -0.35);
-  addBox(g, 0.3, 0.26, 0.05, glow(0x62dcff, 1.5, 0x0b1e27), 1.58, 1.08, 4.06, -0.35);
-  addBoltRing(g, 0.15, 4, steel, 1.5, 1.3, 3.86, 0.025, 0.04);
-  for (const sx of [-1.04, 1.04]) {
-    addStrut(g, [sx, 1.5, 4.18], [sx, 2.15, 4.18], 0.045, steel, 10);
-    addStrut(g, [sx, 2.15, 4.18], [sx * 0.85, 2.28, 3.2], 0.045, steel, 10);
-  }
-  addBox(g, 2.25, 0.09, 1.15, orangeDark, 0, 2.3, 3.72);
-  addBox(g, 2.3, 0.05, 1.2, steel, 0, 2.36, 3.72);
-  const dockLamp = glow(0xffb060, 2.0, 0x2a1304);
-  addBox(g, 0.55, 0.05, 0.2, dockLamp, 0, 2.25, 3.55);
+  addHazardStripe(g, 1.64, 0.12, 0, 1.575, 4.36);
+  addPort(g, 0, 1.44, 4.34, 1, true);
 
-  // holographic rings + orbital beam
-  const holoMat = new THREE.MeshBasicMaterial({ color: 0xff9a45, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const holo1 = new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.028, 10, 128), holoMat);
-  holo1.rotation.x = Math.PI / 2; holo1.position.y = 4.45; g.add(holo1);
-  const holo2 = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.02, 10, 128, Math.PI * 0.72), holoMat.clone());
-  holo2.rotation.x = Math.PI / 2; holo2.position.y = 4.7; g.add(holo2);
-  const holo3 = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.018, 10, 96, Math.PI * 0.5), holoMat.clone());
-  holo3.rotation.x = Math.PI / 2; holo3.position.y = 4.2; g.add(holo3);
+  // service canopy with warm work light
+  for (const sx of [-1.12, 1.12]) {
+    addStrut(g, [sx, 1.3, 4.24], [sx, 2.46, 4.24], 0.055, darkSteel, 12);
+    addStrut(g, [sx, 2.36, 4.24], [sx * 1.05, 2.36, 2.96], 0.045, darkSteel, 12);
+    addStrut(g, [sx, 1.92, 4.24], [sx, 2.36, 3.48], 0.032, steel, 10);
+    addBox(g, 0.16, 0.14, 0.2, brass, sx, 2.47, 4.24);
+  }
+  rbox(2.7, 0.1, 1.72, 0.07, orangeDeep, 0, 2.5, 3.54);
+  rbox(2.44, 0.07, 1.48, 0.045, pearl, 0, 2.575, 3.54);
+  rbox(0.86, 0.035, 0.18, 0.02, warmSoft, 0, 2.42, 3.5);
+  rbox(2.72, 0.05, 0.08, 0.02, brass, 0, 2.43, 4.4);
 
+  // dock control pedestal
+  rbox(0.4, 0.94, 0.36, 0.08, graphite, 1.62, 1.0, 3.42, -0.3);
+  rbox(0.32, 0.26, 0.07, 0.035, cyanGlow, 1.7, 1.34, 3.54, -0.3, -0.35);
+  round(0.1, 0.13, 0.08, brass, 1.5, 1.48, 3.36, 16);
+
+  /* ---------------- cargo pods + relay mast ---------------- */
+  // stacked rounded cargo pods (front-right)
+  rbox(1.14, 0.76, 1.58, 0.2, orange, 2.88, 1.04, -2.02, -0.42);
+  rbox(0.18, 0.78, 1.58, 0.08, graphite, 2.88, 1.04, -2.02, -0.42);
+  rbox(0.86, 0.46, 1.12, 0.16, pearl, 2.82, 1.63, -2.06, -0.42);
+  rbox(0.88, 0.08, 1.14, 0.035, orangeDeep, 2.82, 1.63, -2.06, -0.42);
+  rbox(0.14, 0.34, 0.2, 0.04, brass, 2.56, 1.88, -2.3, -0.42);
+  // fuel cell (front-left)
+  rbox(0.78, 0.68, 1.3, 0.18, darkSteel, -2.82, 0.98, 1.9, 0.56);
+  rbox(0.8, 0.12, 1.32, 0.04, orange, -2.82, 1.16, 1.9, 0.56);
+  rbox(0.68, 0.1, 1.2, 0.035, pearlWarm, -2.82, 1.34, 1.9, 0.56);
+  round(0.11, 0.11, 0.16, brass, -2.44, 1.48, 2.14, 18);
+
+  // slender relay mast, dish and beacon (rear-left)
+  const MX = -2.74, MZ = -2.86;
+  round(0.32, 0.4, 0.2, graphite, MX, DECK + 0.1, MZ, 24);
+  round(0.27, 0.3, 0.08, orange, MX, DECK + 0.24, MZ, 24);
+  round(0.045, 0.075, 5.35, darkSteel, MX, DECK + 2.9, MZ, 18);
+  round(0.075, 0.09, 0.32, orangeDeep, MX, DECK + 3.55, MZ, 18);
+  for (const [yy, ww] of [[3.55, 0.62], [4.35, 0.46], [5.05, 0.34]]) {
+    addBox(g, ww, 0.055, 0.075, steel, MX, DECK + yy, MZ);
+    addBox(g, 0.075, 0.055, ww, steel, MX, DECK + yy, MZ);
+  }
+  addStrut(g, [MX, DECK + 3.0, MZ], [MX + 0.46, DECK + 3.65, MZ], 0.028, steel, 10);
+  addStrut(g, [MX, DECK + 3.15, MZ], [MX - 0.44, DECK + 3.78, MZ], 0.028, steel, 10);
+  // small dish aimed toward the tower
+  {
+    const dish = new THREE.Mesh(new THREE.SphereGeometry(0.46, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.38), pearlWarm);
+    dish.position.set(MX + 0.42, DECK + 4.62, MZ + 0.18);
+    dish.rotation.set(0.9, -0.7, 0.25); dish.castShadow = true; dish.receiveShadow = true; g.add(dish);
+    addSphere(g, 0.065, darkSteel, MX + 0.56, DECK + 4.84, MZ + 0.34, 1, 1, 1, 14);
+    addStrut(g, [MX, DECK + 4.35, MZ], [MX + 0.4, DECK + 4.58, MZ + 0.16], 0.035, darkSteel, 10);
+  }
+  addSphere(g, 0.12, mastBeaconMat, MX, DECK + 5.7, MZ, 1, 1, 1, 16);
+  round(0.0, 0.055, 0.36, amber, MX, DECK + 6.0, MZ, 14);
+
+  /* ---------------- holographic rings + orbital beam ---------------- */
+  const holoMats = [];
+  const holoGroups = [];
+  const addHolo = (radius, tube, arc, y, speed, color, baseOpacity) => {
+    const grp = new THREE.Group(); grp.position.y = y; g.add(grp);
+    const mat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: baseOpacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 128, arc), mat);
+    ring.rotation.x = Math.PI / 2; grp.add(ring);
+    // tiny orbiting marker bead gives the ring a readable direction
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(tube * 2.4, 12, 8), mat);
+    bead.position.set(radius, 0, 0); grp.add(bead);
+    grp.userData.speed = speed; grp.userData.ring = ring; grp.userData.baseOpacity = baseOpacity;
+    holoMats.push(mat); holoGroups.push(grp);
+  };
+  addHolo(2.5, 0.022, Math.PI * 1.72, 5.18, 0.34, 0xffb15c, 0.52);
+  addHolo(2.12, 0.019, Math.PI * 1.35, 5.72, -0.46, 0x7fe2ff, 0.42);
+  addHolo(1.5, 0.018, Math.PI * 1.52, 6.42, 0.62, 0xffc57e, 0.44);
+  addHolo(2.72, 0.013, Math.PI * 0.56, 4.86, -0.28, 0xff9d52, 0.34);
+
+  const BEAM_Y = 7.95;
   const beamMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, toneMapped: false,
     uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0xffb060) }, uStrength: { value: 1.0 } },
@@ -1215,34 +1297,41 @@ export function buildHub() {
         gl_FragColor = vec4(uColor * (0.8 + edge * 0.5), fade * bands * 0.72 * uStrength);
       }`,
   });
-  const beamGeo = new THREE.CylinderGeometry(0.11, 0.11, 110, 32, 1, true);
-  const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0.25, 5.2 + 55, 0.1); g.add(beam);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 110, 28, 1, true), beamMat);
+  beam.position.set(0, BEAM_Y + 55, 0); g.add(beam);
   const beamOuterMat = beamMat.clone(); beamOuterMat.uniforms.uColor.value = new THREE.Color(0xff7a2a); beamOuterMat.uniforms.uStrength.value = 0.35;
-  const beamOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 110, 40, 1, true), beamOuterMat);
+  const beamOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.38, 110, 36, 1, true), beamOuterMat);
   beamOuter.position.copy(beam.position); g.add(beamOuter);
-  const beamGlowMat = new THREE.MeshBasicMaterial({ color: 0xff8f3a, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false });
-  const beamGlow = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.7, 18, 40, 1, true), beamGlowMat);
-  beamGlow.position.set(0.25, 5.2 + 9, 0.1); g.add(beamGlow);
+  const beamGlowMat = new THREE.MeshBasicMaterial({ color: 0xff8f3a, transparent: true, opacity: 0.19, blending: THREE.AdditiveBlending, depthWrite: false });
+  const beamGlow = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 0.6, 18, 36, 1, true), beamGlowMat);
+  beamGlow.position.set(0, BEAM_Y + 9, 0); g.add(beamGlow);
 
   // world-space label
   const tag = makeTextSprite('HUB', 'ORBITAL ELEVATOR // DELIVERY POINT');
-  tag.position.set(0, 9.4, 0); g.add(tag);
+  const tagY = 10.45;
+  tag.position.set(0, tagY, 0); g.add(tag);
 
   let launch = 0;
   const state = { pulse: 0 };
   g.userData.anim = (dt, working, time) => {
-    holo1.rotation.z = time * 0.35; holo2.rotation.z = -time * 0.5; holo3.rotation.z = time * 0.7;
-    holoMat.opacity = 0.42 + Math.sin(time * 2.4) * 0.15;
+    for (const grp of holoGroups) grp.rotation.y = time * grp.userData.speed;
+    holoMats.forEach((m, i) => { m.opacity = holoGroups[i].userData.baseOpacity + Math.sin(time * 2.1 + i * 1.3) * 0.11; });
     beamMat.uniforms.uTime.value = time; beamOuterMat.uniforms.uTime.value = time * 0.7;
     beamMat.uniforms.uStrength.value = 1.0 + state.pulse * 3.0 + launch * 4.0;
     beamOuterMat.uniforms.uStrength.value = 0.35 + state.pulse * 1.5 + launch * 2.0;
-    mastBeaconMat.emissiveIntensity = 1.6 + Math.sin(time * 3.6) * 1.0;
-    topBeaconMat.emissiveIntensity = 2.0 + Math.sin(time * 4.4 + 1) * 0.9;
+    beamGlowMat.opacity = 0.17 + Math.sin(time * 1.7) * 0.04 + state.pulse * 0.25 + launch * 0.3;
+    glass.emissiveIntensity = 1.12 + Math.sin(time * 1.5) * 0.1 + state.pulse * 0.8 + launch * 1.0;
+    glassDim.emissiveIntensity = 0.62 + Math.sin(time * 1.2 + 1) * 0.07 + state.pulse * 0.5;
+    warmGlow.emissiveIntensity = 1.9 + Math.sin(time * 2.4) * 0.28 + state.pulse * 1.6;
+    warmSoft.emissiveIntensity = 1.32 + Math.sin(time * 2.8 + 0.6) * 0.2 + state.pulse * 1.2 + launch * 1.6;
+    cyanGlow.emissiveIntensity = 1.55 + Math.sin(time * 3.1) * 0.3;
+    topBeaconMat.emissiveIntensity = 2.0 + Math.sin(time * 4.2) * 0.9 + state.pulse * 1.5 + launch * 2.0;
+    mastBeaconMat.emissiveIntensity = 1.6 + Math.sin(time * 3.4 + 1.2) * 0.9;
     state.pulse = Math.max(0, state.pulse - dt * 2.2);
     launch = Math.max(0, launch - dt * 0.25);
-    tag.position.y = 9.4 + Math.sin(time * 1.2) * 0.12;
-    const s = 1 + state.pulse * 0.04 + launch * 0.08;
-    tag.scale.set(5.6 * s, 1.4 * s, 1);
+    tag.position.y = tagY + Math.sin(time * 1.2) * 0.11;
+    const s = 1 + state.pulse * 0.045 + launch * 0.08;
+    tag.scale.set(5.4 * s, 1.35 * s, 1);
   };
   g.userData.pulse = () => { state.pulse = 1; };
   g.userData.launch = () => { launch = 1; };
@@ -1250,6 +1339,7 @@ export function buildHub() {
   g.userData.beam = beam;
   return g;
 }
+
 
 /* ------------------------------------------------------------------ */
 /*  Pioneer exo-suit                                                   */

@@ -145,7 +145,7 @@ export const STAGES = [
   {
     tag: 'TOOL UP', title: 'Craft the Pioneer Drill',
     desc: 'Tap the HUB to open its FABRICATOR and craft the Pioneer Drill. It doubles hand-mining speed.',
-    target: 1, reward: { iron_plate: 4, concrete: 4 },
+    target: 1, reward: { iron_plate: 4 },
     progress: (s) => (s.crafted?.drill ? 1 : 0),
   },
   {

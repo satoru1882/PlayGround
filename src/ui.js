@@ -15,6 +15,308 @@ const QUALITY_DESC = {
 };
 
 /* ------------------------------------------------------------------ */
+/*  Field briefing — illustrated, gentle tutorial slides                */
+/* ------------------------------------------------------------------ */
+const BRIEFING_SLIDES = [
+  {
+    tab: 'HUB',
+    kicker: 'ARRIVAL · THE HUB',
+    title: 'SOLO ON THE FRONTIER',
+    copy: 'Planetfall is complete, Pioneer. Your HUB is the only lifeline on Sector 4546-B — it powers nearby machines, fabricates new kit and lifts cargo into orbit.',
+    points: [
+      'The HUB is permanent and powers a 17 m radius.',
+      'Starter parts are already in your pack.',
+      'Every objective appears in the card at the top-left.',
+    ],
+    art: `<svg viewBox="0 0 360 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="b1-beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffb05e" stop-opacity=".9"/><stop offset="1" stop-color="#ffb05e" stop-opacity="0"/></linearGradient>
+        <radialGradient id="b1-halo"><stop offset="0" stop-color="#ffae5c" stop-opacity=".55"/><stop offset="1" stop-color="#ffae5c" stop-opacity="0"/></radialGradient>
+        <linearGradient id="b1-ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#173247"/><stop offset="1" stop-color="#071018"/></linearGradient>
+        <linearGradient id="b1-tower" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f0ebe0"/><stop offset=".55" stop-color="#d7d1c4"/><stop offset="1" stop-color="#a8a297"/></linearGradient>
+      </defs>
+      <rect width="360" height="240" fill="#071018"/>
+      <g fill="#cfe4f5" opacity=".72"><circle cx="34" cy="34" r="1.2"/><circle cx="78" cy="20" r="1"/><circle cx="118" cy="44" r="1.4"/><circle cx="286" cy="28" r="1.2"/><circle cx="322" cy="58" r="1"/><circle cx="250" cy="18" r=".9"/><circle cx="160" cy="22" r="1"/><circle cx="52" cy="72" r=".8"/></g>
+      <circle cx="292" cy="48" r="15" fill="#ffd9a8" opacity=".85"/>
+      <circle cx="298" cy="43" r="15" fill="#071018"/>
+      <path d="M0 188 Q90 160 180 176 T360 170 V240 H0 Z" fill="url(#b1-ground)"/>
+      <path d="M0 204 Q120 190 240 202 T360 196 V240 H0 Z" fill="#0c1d29" opacity=".8"/>
+      <ellipse cx="180" cy="182" rx="122" ry="24" fill="url(#b1-halo)"/>
+      <polygon points="173,132 187,132 202,0 158,0" fill="url(#b1-beam)"/>
+      <g fill="none" stroke-linecap="round">
+        <ellipse cx="180" cy="150" rx="62" ry="14" stroke="#ffb05e" stroke-opacity=".6" stroke-width="1.6" stroke-dasharray="70 22"/>
+        <ellipse cx="180" cy="127" rx="44" ry="10" stroke="#65dcff" stroke-opacity=".5" stroke-width="1.4" stroke-dasharray="46 18"/>
+        <ellipse cx="180" cy="164" rx="80" ry="18" stroke="#ffb05e" stroke-opacity=".22" stroke-width="1.2"/>
+      </g>
+      <!-- hub base -->
+      <ellipse cx="180" cy="182" rx="70" ry="12" fill="#131e27" stroke="#ff8f3a" stroke-opacity=".55" stroke-width="1.2"/>
+      <ellipse cx="180" cy="176" rx="54" ry="8.5" fill="#1d2a34" stroke="#d0a05a" stroke-opacity=".55" stroke-width="1"/>
+      <!-- tower -->
+      <polygon points="155,174 165,136 195,136 205,174" fill="url(#b1-tower)"/>
+      <polygon points="180,174 195,136 205,174" fill="#9c968c" opacity=".55"/>
+      <rect x="163" y="140" width="34" height="10" rx="2" fill="#65dcff" opacity=".9"/>
+      <rect x="163" y="140" width="34" height="10" rx="2" fill="none" stroke="#ff8f3a" stroke-width="1.4"/>
+      <path d="M168 141v8M176 141v8M184 141v8M192 141v8" stroke="#0a202c" stroke-width="1.2"/>
+      <rect x="160" y="150" width="40" height="4" fill="#ff8f3a"/>
+      <polygon points="165,136 180,116 195,136" fill="#f0ebe0"/>
+      <polygon points="180,136 195,136 180,116" fill="#b9b3a6"/>
+      <path d="M165 136 180 116 195 136" fill="none" stroke="#d0a05a" stroke-width="1.2"/>
+      <rect x="171" y="122" width="18" height="8" rx="2" fill="#65dcff" opacity=".85"/>
+      <line x1="180" y1="116" x2="180" y2="82" stroke="#cfd6dc" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="180" cy="78" r="8" fill="#ffb060" opacity=".25"/>
+      <circle cx="180" cy="78" r="3.6" fill="#ffd08a"/>
+      <line x1="180" y1="106" x2="191" y2="106" stroke="#cfd6dc" stroke-width="1.6"/>
+      <circle cx="192" cy="106" r="1.8" fill="#ff8f3a"/>
+      <!-- side pods -->
+      <rect x="128" y="163" width="20" height="12" rx="3" fill="#ff8a35"/>
+      <rect x="212" y="163" width="20" height="12" rx="3" fill="#28353f" stroke="#d0a05a" stroke-width="1"/>
+      <rect x="215" y="166" width="14" height="5" rx="1.5" fill="#ff8f3a" opacity=".8"/>
+      <!-- pioneer silhouette -->
+      <g transform="translate(86 186)">
+        <ellipse cx="0" cy="3" rx="13" ry="4" fill="#000" opacity=".35"/>
+        <rect x="-4" y="-12" width="4.5" height="12" rx="2" fill="#26333d"/>
+        <rect x="0.5" y="-12" width="4.5" height="12" rx="2" fill="#26333d"/>
+        <rect x="-6" y="-28" width="13" height="17" rx="4" fill="#ff8a35"/>
+        <rect x="-7" y="-31" width="15" height="5" rx="2.5" fill="#f3ede2"/>
+        <circle cx="0" cy="-36" r="6" fill="#e8e3d8"/>
+        <rect x="-4.5" y="-38" width="9" height="4" rx="2" fill="#65dcff"/>
+        <path d="M6 -22 17 -16" stroke="#ffb05e" stroke-width="3.2" stroke-linecap="round"/>
+      </g>
+      <g transform="translate(38 160)">
+        <rect x="0" y="0" width="36" height="13" rx="6.5" fill="#0c151c" stroke="#ff8f3a" stroke-opacity=".5"/>
+        <circle cx="9" cy="6.5" r="2" fill="#7bf29a"/>
+        <text x="15" y="10" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="#e9f1f6" letter-spacing="1">HUB</text>
+      </g>
+    </svg>`,
+  },
+  {
+    tab: 'MINE',
+    kicker: 'FIRST SHIFT · HAND MINING',
+    title: 'FOLLOW THE BLUE GLOW',
+    copy: 'Walk up to a glowing resource node and hold MINE. A nearby blue iron node is your first target — keep the crosshair on it for faster yields.',
+    points: [
+      'Hold MINE, or tap the node directly, to harvest.',
+      'The Pioneer Drill halves mining time and adds bonus ore.',
+      'MINE snaps to a nearby node when you are standing close.',
+    ],
+    art: `<svg viewBox="0 0 360 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="b2-glow"><stop offset="0" stop-color="#65dcff" stop-opacity=".55"/><stop offset="1" stop-color="#65dcff" stop-opacity="0"/></radialGradient>
+        <linearGradient id="b2-ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123041"/><stop offset="1" stop-color="#071018"/></linearGradient>
+        <linearGradient id="b2-ore" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9efff"/><stop offset=".5" stop-color="#3aa7d8"/><stop offset="1" stop-color="#12405b"/></linearGradient>
+      </defs>
+      <rect width="360" height="240" fill="#071018"/>
+      <path d="M0 150 Q80 126 170 142 T360 132 V240 H0 Z" fill="url(#b2-ground)"/>
+      <path d="M0 178 Q120 160 230 176 T360 170 V240 H0 Z" fill="#0b1c27" opacity=".85"/>
+      <g fill="#cfe4f5" opacity=".6"><circle cx="42" cy="36" r="1.1"/><circle cx="112" cy="26" r="1.3"/><circle cx="300" cy="40" r="1"/><circle cx="326" cy="72" r=".9"/></g>
+      <ellipse cx="246" cy="176" rx="86" ry="28" fill="url(#b2-glow)"/>
+      <!-- smaller node -->
+      <g opacity=".85">
+        <polygon points="302,150 322,162 314,188 290,184 286,160" fill="url(#b2-ore)" opacity=".75"/>
+        <polygon points="302,150 322,162 314,188 304,170" fill="#0e3b52" opacity=".55"/>
+      </g>
+      <!-- big iron node -->
+      <polygon points="242,108 282,146 258,190 210,184 198,142" fill="url(#b2-ore)"/>
+      <polygon points="242,108 282,146 250,158 226,136" fill="#d5f6ff" opacity=".5"/>
+      <polygon points="250,158 282,146 258,190 236,176" fill="#0f3448" opacity=".55"/>
+      <polygon points="226,136 250,158 236,176 210,184 198,142" fill="#1b5a7c" opacity=".6"/>
+      <path d="m242 108 8 32-10 14 16 36M250 158l32-12M226 136l-28 6" fill="none" stroke="#bff1ff" stroke-opacity=".45" stroke-width="1.2"/>
+      <!-- aim beam + ring -->
+      <line x1="148" y1="138" x2="240" y2="148" stroke="#9be8ff" stroke-width="2" stroke-dasharray="5 5" stroke-linecap="round"/>
+      <circle cx="242" cy="150" r="36" fill="none" stroke="#ffb05e" stroke-opacity=".3" stroke-width="4"/>
+      <circle cx="242" cy="150" r="36" fill="none" stroke="#ffb05e" stroke-width="4" stroke-linecap="round" stroke-dasharray="150 80" transform="rotate(-90 242 150)"/>
+      <circle cx="242" cy="150" r="4" fill="#ffe1b8"/>
+      <path d="M242 100v10M242 190v10M192 150h10M282 150h10" stroke="#ffd9a8" stroke-width="2" stroke-linecap="round"/>
+      <!-- flying chips -->
+      <g fill="#8fe6ff"><polygon points="274,120 282,114 284,124 276,128"/><polygon points="290,132 297,128 298,136 292,139" opacity=".8"/><polygon points="262,104 268,99 271,107 265,111" opacity=".7"/></g>
+      <!-- pioneer with cutter -->
+      <g transform="translate(96 180)">
+        <ellipse cx="4" cy="6" rx="30" ry="8" fill="#000" opacity=".35"/>
+        <rect x="-12" y="-30" width="12" height="30" rx="5" fill="#26333d"/>
+        <rect x="0" y="-30" width="12" height="30" rx="5" fill="#26333d"/>
+        <rect x="-10" y="-3" width="14" height="7" rx="3" fill="#101a21"/>
+        <rect x="2" y="-3" width="14" height="7" rx="3" fill="#101a21"/>
+        <rect x="-17" y="-66" width="34" height="40" rx="9" fill="#ff8a35"/>
+        <rect x="-15" y="-58" width="13" height="20" rx="4" fill="#f3ede2" opacity=".9"/>
+        <rect x="-21" y="-70" width="42" height="11" rx="5" fill="#f3ede2"/>
+        <circle cx="0" cy="-83" r="14" fill="#e8e3d8"/>
+        <rect x="-10" y="-89" width="23" height="10" rx="5" fill="#65dcff"/>
+        <path d="M16 -48 46 -62" stroke="#ffb05e" stroke-width="8" stroke-linecap="round"/>
+        <rect x="43" y="-69" width="22" height="11" rx="4" fill="#dfe7ec" transform="rotate(-22 54 -63)"/>
+        <circle cx="66" cy="-69" r="5" fill="#65dcff"/>
+      </g>
+      <g transform="translate(216 38)">
+        <rect width="112" height="20" rx="5" fill="#0a141b" stroke="#ffb05e" stroke-opacity=".5"/>
+        <circle cx="12" cy="10" r="3" fill="#ff9a45"/>
+        <text x="21" y="13.5" font-family="Inter, Arial, sans-serif" font-size="8" font-weight="700" fill="#f5f9fb" letter-spacing="1.1">IRON ORE · HOLD MINE</text>
+      </g>
+    </svg>`,
+  },
+  {
+    tab: 'CRAFT',
+    kicker: 'WORKSHOP · THE HUB FABRICATOR',
+    title: 'TAP THE HUB TO CRAFT',
+    copy: 'Gather ore, then tap the HUB to open its Fabricator. Fabricate tool kits in order to unlock Miners, Smelters, Conveyors and more.',
+    points: [
+      'Each kit unlocks one building family for BUILD mode.',
+      'Mining stays useful all game — kits stay HUB-first.',
+      'Craft rewards and objective progress advance automatically.',
+    ],
+    art: `<svg viewBox="0 0 360 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="b3-hub" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f0ebe0"/><stop offset="1" stop-color="#aaa498"/></linearGradient>
+        <linearGradient id="b3-card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2832"/><stop offset="1" stop-color="#0d161d"/></linearGradient>
+      </defs>
+      <rect width="360" height="240" fill="#071018"/>
+      <g fill="#cfe4f5" opacity=".5"><circle cx="30" cy="30" r="1"/><circle cx="300" cy="20" r="1.2"/><circle cx="330" cy="70" r=".9"/></g>
+      <ellipse cx="74" cy="200" rx="62" ry="18" fill="#ff9a45" opacity=".14"/>
+      <!-- mini hub -->
+      <g transform="translate(74 100)">
+        <ellipse cx="0" cy="88" rx="56" ry="12" fill="#121d26" stroke="#ff8f3a" stroke-opacity=".5"/>
+        <polygon points="-26,82 -18,26 18,26 26,82" fill="url(#b3-hub)"/>
+        <polygon points="0,82 18,26 26,82" fill="#989287" opacity=".5"/>
+        <rect x="-20" y="32" width="40" height="12" rx="2" fill="#65dcff" opacity=".9"/>
+        <path d="M-12 33v10M0 33v10M12 33v10" stroke="#0a202c" stroke-width="1.4"/>
+        <rect x="-25" y="48" width="50" height="5" fill="#ff8f3a"/>
+        <polygon points="-18,26 0,2 18,26" fill="#f0ebe0"/>
+        <polygon points="0,26 18,26 0,2" fill="#b9b3a6"/>
+        <line x1="0" y1="2" x2="0" y2="-34" stroke="#cfd6dc" stroke-width="3.4" stroke-linecap="round"/>
+        <circle cx="0" cy="-38" r="9" fill="#ffb060" opacity=".25"/>
+        <circle cx="0" cy="-38" r="4" fill="#ffd08a"/>
+        <polygon points="-44,66 -30,68 -30,82 -44,80" fill="#ff8a35"/>
+        <rect x="30" y="58" width="22" height="24" rx="4" fill="#26343f" stroke="#d0a05a"/>
+        <rect x="34" y="63" width="14" height="6" rx="2" fill="#65dcff"/>
+        <g stroke="#ffb05e" stroke-width="1.6" fill="none" opacity=".8">
+          <path d="M32 118l6 6-6 6M46 118l6 6-6 6"/>
+        </g>
+      </g>
+      <!-- fabricator cards -->
+      <g transform="translate(142 22)">
+        <rect width="198" height="58" rx="6" fill="url(#b3-card)" stroke="#ffb05e" stroke-opacity=".75"/>
+        <rect x="10" y="11" width="36" height="36" rx="6" fill="#ff8a35" opacity=".18" stroke="#ffb05e" stroke-opacity=".45"/>
+        <path d="M31 21c4 1 7 3.5 8.5 7.5l-4.5 2a8 8 0 0 0-5-5l1-4.5ZM29.5 28l4.5 2-11.5 18-6.5-4 11.5-18 2 2Z" fill="#ffb05e"/>
+        <text x="56" y="21" font-family="Inter, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#ffffff" letter-spacing=".8">PIONEER DRILL</text>
+        <text x="56" y="35" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="500" fill="#9fb0bd">Doubles mining speed · bonus ore</text>
+        <g transform="translate(56 40)">
+          <rect width="42" height="13" rx="3" fill="#071018" stroke="#ffffff" stroke-opacity=".12"/>
+          <circle cx="9" cy="6.5" r="3.5" fill="#71869b"/>
+          <text x="15" y="9.5" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="#dfe8ee">×2</text>
+        </g>
+        <rect x="130" y="16" width="58" height="26" rx="4" fill="#ff8a35"/>
+        <text x="159" y="32" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="800" fill="#220d02" letter-spacing=".7">FABRICATE</text>
+      </g>
+      <g transform="translate(142 88)">
+        <rect width="198" height="58" rx="6" fill="url(#b3-card)" stroke="#7bf29a" stroke-opacity=".45"/>
+        <rect x="10" y="11" width="36" height="36" rx="6" fill="#7bf29a" opacity=".12" stroke="#7bf29a" stroke-opacity=".35"/>
+        <path d="M20 38h16M23 38V25l5-4 5 4v13M26 28h4M27 32l-2 2 2 2 2-2-2-2Z" fill="none" stroke="#7bf29a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="56" y="21" font-family="Inter, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#ffffff" letter-spacing=".8">MINER RIG</text>
+        <text x="56" y="35" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="500" fill="#9fb0bd">Unlocks the MINER building</text>
+        <rect x="56" y="40" width="40" height="13" rx="3" fill="#071018" stroke="#ffffff" stroke-opacity=".12"/>
+        <circle cx="64" cy="46.5" r="3.5" fill="#71869b"/><text x="70" y="49.5" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="#dfe8ee">×4</text>
+        <rect x="102" y="40" width="40" height="13" rx="3" fill="#071018" stroke="#ffffff" stroke-opacity=".12"/>
+        <circle cx="110" cy="46.5" r="3.5" fill="#b3b0a4"/><text x="116" y="49.5" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="#dfe8ee">×2</text>
+        <rect x="146" y="26" width="42" height="22" rx="4" fill="#15212a" stroke="#7bf29a" stroke-opacity=".5"/>
+        <path d="m160 37 4 4 7-8" fill="none" stroke="#7bf29a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g transform="translate(142 154)">
+        <rect width="198" height="58" rx="6" fill="url(#b3-card)" stroke="#ffffff" stroke-opacity=".12"/>
+        <rect x="10" y="11" width="36" height="36" rx="6" fill="#65dcff" opacity=".1" stroke="#65dcff" stroke-opacity=".32"/>
+        <path d="M20 40h16M22 40V26l6-4 6 4v14M25 31h6M22 36h16" fill="none" stroke="#65dcff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="56" y="21" font-family="Inter, Arial, sans-serif" font-size="10.5" font-weight="800" fill="#ffffff" letter-spacing=".8">SMELTER KIT</text>
+        <text x="56" y="35" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="500" fill="#9fb0bd">Unlocks the SMELTER building</text>
+        <rect x="56" y="40" width="40" height="13" rx="3" fill="#071018" stroke="#ffffff" stroke-opacity=".12"/>
+        <circle cx="64" cy="46.5" r="3.5" fill="#71869b"/><text x="70" y="49.5" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="#dfe8ee">×2</text>
+        <rect x="102" y="40" width="40" height="13" rx="3" fill="#071018" stroke="#ffffff" stroke-opacity=".12"/>
+        <circle cx="110" cy="46.5" r="3.5" fill="#b3b0a4"/><text x="116" y="49.5" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="#dfe8ee">×4</text>
+        <rect x="146" y="26" width="42" height="22" rx="4" fill="#15212a" stroke="#ffffff" stroke-opacity=".14"/>
+        <text x="167" y="40" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="7" font-weight="700" fill="#9fb0bd" letter-spacing=".5">NEED PARTS</text>
+      </g>
+    </svg>`,
+  },
+  {
+    tab: 'AUTOMATE',
+    kicker: 'FACTORY FLOOR · AUTOMATION',
+    title: 'BUILD THE LINE. SHIP TO ORBIT.',
+    copy: 'Spend crafted parts in BUILD mode. Set machines down, choose BELT and tap source → destination, then feed the line to ship Smart Plating into orbit.',
+    points: [
+      'Tap BUILD, pick a tool, steer the ghost and tap PLACE.',
+      'Drag the world to orbit, use the stick to pan.',
+      'POWER POLES extend the 17 m HUB grid by 13 m each.',
+      'Win: deliver 2 Smart Plating to the HUB.',
+    ],
+    art: `<svg viewBox="0 0 360 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="b4-card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2a34"/><stop offset="1" stop-color="#0b141b"/></linearGradient>
+        <linearGradient id="b4-beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#65dcff" stop-opacity=".85"/><stop offset="1" stop-color="#65dcff" stop-opacity="0"/></linearGradient>
+        <linearGradient id="b4-belt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff8a35"/><stop offset="1" stop-color="#65dcff"/></linearGradient>
+      </defs>
+      <rect width="360" height="240" fill="#071018"/>
+      <g fill="#cfe4f5" opacity=".55"><circle cx="26" cy="24" r="1"/><circle cx="96" cy="16" r="1.2"/><circle cx="176" cy="22" r="1"/><circle cx="232" cy="14" r=".9"/></g>
+      <!-- orbit ring + cargo -->
+      <g transform="translate(304 46)" fill="none">
+        <ellipse cx="0" cy="0" rx="34" ry="11" stroke="#65dcff" stroke-opacity=".45" stroke-width="1.4" stroke-dasharray="40 14"/>
+        <ellipse cx="0" cy="0" rx="20" ry="6" stroke="#ffb05e" stroke-opacity=".5" stroke-width="1.2"/>
+        <circle cx="0" cy="0" r="9" fill="url(#b4-beam)" stroke="none"/>
+        <polygon points="0,-12 5,-2 0,8 -5,-2" fill="#ff8a35"/>
+      </g>
+      <line x1="304" y1="56" x2="304" y2="104" stroke="#65dcff" stroke-opacity=".4" stroke-width="2" stroke-dasharray="4 4"/>
+      <!-- machine cards -->
+      <g font-family="Inter, Arial, sans-serif">
+        <g transform="translate(14 112)">
+          <rect width="76" height="50" rx="5" fill="url(#b4-card)" stroke="#ffb05e" stroke-opacity=".65"/>
+          <path d="M20 40h12V26l4-3v17M26 23v3M38 40V28M32 40h12" stroke="#ffb05e" stroke-width="2" stroke-linecap="round" fill="none" transform="translate(4 -2)"/>
+          <text x="38" y="45" text-anchor="middle" font-size="7" font-weight="800" fill="#f2f6f9" letter-spacing=".7">MINER</text>
+        </g>
+        <g transform="translate(100 112)">
+          <rect width="76" height="50" rx="5" fill="url(#b4-card)" stroke="#ffb05e" stroke-opacity=".65"/>
+          <path d="M28 40h20V23l-5-3h-10l-5 3v17ZM33 40V29h10v11M42 29h-3v4h3" stroke="#ffb05e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <text x="38" y="45" text-anchor="middle" font-size="7" font-weight="800" fill="#f2f6f9" letter-spacing=".7">SMELTER</text>
+        </g>
+        <g transform="translate(186 112)">
+          <rect width="76" height="50" rx="5" fill="url(#b4-card)" stroke="#ffb05e" stroke-opacity=".65"/>
+          <path d="M24 22h24v7H24zM28 29v7h16v-7M26 40h20M32 36h8" stroke="#ffb05e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <text x="38" y="45" text-anchor="middle" font-size="7" font-weight="800" fill="#f2f6f9" letter-spacing=".7">CONSTRUCTOR</text>
+        </g>
+        <g transform="translate(272 112)">
+          <rect width="76" height="50" rx="5" fill="url(#b4-card)" stroke="#65dcff" stroke-opacity=".8"/>
+          <g stroke="#65dcff" stroke-width="2" fill="none" stroke-linecap="round">
+            <circle cx="38" cy="23" r="4"/><path d="M38 27v7M38 30l-6 4M38 30l6 4M29 36l2 2M47 36l-2 2"/>
+          </g>
+          <text x="38" y="45" text-anchor="middle" font-size="7" font-weight="800" fill="#f2f6f9" letter-spacing=".7">ASSEMBLER</text>
+        </g>
+      </g>
+      <!-- conveyor path with moving parts -->
+      <path d="M52 168h224q12 0 20-10l8-10" fill="none" stroke="#0d1720" stroke-width="12" stroke-linecap="round"/>
+      <path d="M52 168h224q12 0 20-10l8-10" fill="none" stroke="url(#b4-belt)" stroke-width="3" stroke-linecap="round" stroke-dasharray="8 6"/>
+      <g fill="#ffd08a">
+        <rect x="66" y="161" width="9" height="9" rx="2"/><rect x="148" y="161" width="9" height="9" rx="2"/>
+        <rect x="234" y="161" width="9" height="9" rx="2" fill="#65dcff"/>
+        <polygon points="304,140 310,132 316,140 310,148" fill="#65dcff"/>
+      </g>
+      <g transform="translate(18 184)">
+        <rect width="92" height="20" rx="5" fill="#0a141b" stroke="#ffffff" stroke-opacity=".12"/>
+        <circle cx="11" cy="10" r="3" fill="#ff9a45"/><circle cx="21" cy="10" r="3" fill="#65dcff" opacity=".7"/>
+        <text x="30" y="13.2" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="#dfe8ee" letter-spacing=".8">CONVEYOR BELT</text>
+      </g>
+      <g transform="translate(222 184)">
+        <rect width="124" height="20" rx="5" fill="#0a141b" stroke="#65dcff" stroke-opacity=".45"/>
+        <circle cx="11" cy="10" r="3" fill="#65dcff"/>
+        <text x="20" y="13.2" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="#e9f6fc" letter-spacing=".8">SMART PLATING → ORBIT</text>
+      </g>
+      <!-- hub mini at top-right destination -->
+      <g transform="translate(304 104)">
+        <polygon points="-12,0 -8,-30 8,-30 12,0" fill="#d7d1c4"/>
+        <polygon points="0,0 8,-30 12,0" fill="#a8a297"/>
+        <rect x="-9" y="-25" width="18" height="6" rx="1.5" fill="#65dcff"/>
+        <polygon points="-8,-30 0,-42 8,-30" fill="#f0ebe0"/>
+        <line x1="0" y1="-42" x2="0" y2="-52" stroke="#cfd6dc" stroke-width="2"/>
+        <circle cx="0" cy="-53" r="2.6" fill="#ffd08a"/>
+      </g>
+    </svg>`,
+  },
+];
+
+/* ------------------------------------------------------------------ */
 /*  Icons                                                              */
 /* ------------------------------------------------------------------ */
 const TOOL_ICONS = {
@@ -102,6 +404,12 @@ export class UI {
     this.joy = { x: 0, y: 0, active: false, pointerId: null, cx: 0, cy: 0, r: 40 };
     this.sheet = null;
     this.victoryOpen = false;
+    this.briefingOpen = false;
+    this.briefingIndex = 0;
+    this.deckIndex = 0;
+    this.deckTimer = null;
+    this._hadSave = false;
+    this._arrivalTimer = null;
     this.resetArmed = false;
     this.resetTimer = null;
     this.buildUi = $('#build-ui');
@@ -144,13 +452,122 @@ export class UI {
     this.updateWorldLabels();
     try {
       if (this.game.hasSave()) {
+        this._hadSave = true;
         const note = $('#start-foot');
         note.textContent = 'SAVE DETECTED · CONTINUING YOUR FACTORY';
         note.classList.add('saved');
       }
     } catch (e) { /* noop */ }
+    this.setupDeck();
     window.addEventListener('resize', () => this.onResize());
     this.onResize();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Field briefing deck + tutorial modal                               */
+  /* ------------------------------------------------------------------ */
+  setupDeck() {
+    const dots = $('#deck-dots');
+    if (!dots) return;
+    dots.innerHTML = BRIEFING_SLIDES.map((s, i) =>
+      `<button class="deck-dot" type="button" role="tab" data-deck-slide="${i}" aria-label="${s.tab}"><span>${String(i + 1).padStart(2, '0')}</span>${s.tab}</button>`
+    ).join('');
+    dots.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-deck-slide]'); if (!btn) return;
+      this.audio.unlock(); this.audio.play('click');
+      this.setDeckSlide(Number(btn.dataset.deckSlide), true);
+    });
+    this.setDeckSlide(0);
+    clearInterval(this.deckTimer);
+    this.deckTimer = window.setInterval(() => {
+      if (this.started || this.briefingOpen) return;
+      this.setDeckSlide((this.deckIndex + 1) % BRIEFING_SLIDES.length);
+    }, 5200);
+  }
+
+  setDeckSlide(index, manual = false) {
+    const n = BRIEFING_SLIDES.length;
+    this.deckIndex = ((index % n) + n) % n;
+    if (manual) {
+      // Give the reader a full cycle after touching a slide manually.
+      clearInterval(this.deckTimer);
+      this.deckTimer = window.setInterval(() => {
+        if (this.started || this.briefingOpen) return;
+        this.setDeckSlide((this.deckIndex + 1) % n);
+      }, 6200);
+    }
+    const s = BRIEFING_SLIDES[this.deckIndex];
+    const art = $('#deck-art'); if (art) art.innerHTML = s.art;
+    const kicker = $('#deck-kicker');
+    if (kicker) kicker.textContent = `FIELD BRIEFING · ${String(this.deckIndex + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`;
+    const title = $('#deck-title'); if (title) title.textContent = s.title;
+    const copy = $('#deck-copy'); if (copy) copy.textContent = s.copy;
+    const dots = $('#deck-dots');
+    if (dots) dots.querySelectorAll('[data-deck-slide]').forEach((b, i) => {
+      const on = i === this.deckIndex;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  openBriefing(index = 0) {
+    if (this.started) {
+      this.closeVictory(true);
+      if (this.sheet) this.closeSheet();
+    }
+    this.briefingOpen = true;
+    this.briefingIndex = Math.max(0, Math.min(BRIEFING_SLIDES.length - 1, index));
+    this.audio.unlock();
+    this.audio.play('open');
+    this.renderBriefing();
+    const modal = $('#briefing-modal');
+    if (modal) { modal.classList.add('open'); modal.setAttribute('aria-hidden', 'false'); }
+    document.exitPointerLock?.();
+  }
+
+  closeBriefing() {
+    if (!this.briefingOpen) return;
+    this.briefingOpen = false;
+    const modal = $('#briefing-modal');
+    if (modal) { modal.classList.remove('open'); modal.setAttribute('aria-hidden', 'true'); }
+    this.audio.play('close');
+  }
+
+  renderBriefing() {
+    const n = BRIEFING_SLIDES.length;
+    const i = this.briefingIndex;
+    const s = BRIEFING_SLIDES[i];
+    const art = $('#briefing-art'); if (art) art.innerHTML = s.art;
+    const kicker = $('#briefing-kicker'); if (kicker) kicker.textContent = `${s.kicker} · ${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`;
+    const title = $('#briefing-title'); if (title) title.textContent = s.title;
+    const copy = $('#briefing-copy'); if (copy) copy.textContent = s.copy;
+    const pts = $('#briefing-points');
+    if (pts) pts.innerHTML = s.points.map(p => `<div class="briefing-point"><i></i><span>${p}</span></div>`).join('');
+    const dots = $('#briefing-dots');
+    if (dots) {
+      dots.innerHTML = BRIEFING_SLIDES.map((sl, di) =>
+        `<button class="briefing-dot ${di === i ? 'active' : ''}" type="button" data-briefing-dot="${di}" aria-label="${sl.tab}"></button>`
+      ).join('');
+    }
+    const prev = $('#briefing-prev'), next = $('#briefing-next');
+    if (prev) prev.disabled = i === 0;
+    if (next) next.textContent = i === n - 1 ? 'BEGIN SHIFT' : 'NEXT';
+  }
+
+  stepBriefing(dir) {
+    const n = BRIEFING_SLIDES.length;
+    if (dir > 0 && this.briefingIndex >= n - 1) { this.closeBriefing(); return; }
+    this.briefingIndex = Math.max(0, Math.min(n - 1, this.briefingIndex + dir));
+    this.audio.play('click');
+    this.renderBriefing();
+  }
+
+  playArrival() {
+    const el = $('#arrival');
+    if (!el) return;
+    clearTimeout(this._arrivalTimer);
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    this._arrivalTimer = window.setTimeout(() => el.classList.remove('show'), 3600);
   }
 
   onResize() {
@@ -316,6 +733,33 @@ export class UI {
 
     // victory
     $('#victory-continue').addEventListener('click', () => { this.audio.play('click'); this.closeVictory(); });
+
+    // field briefing (start deck + full modal)
+    $('#start-briefing-btn')?.addEventListener('click', () => {
+      clearInterval(this.deckTimer);
+      this.openBriefing(this.deckIndex);
+    });
+    $('#menu-briefing')?.addEventListener('click', () => {
+      this.audio.play('click');
+      this.openBriefing(0);
+    });
+    $('#briefing-close')?.addEventListener('click', () => { this.closeBriefing(); });
+    $('#briefing-prev')?.addEventListener('click', () => { if (this.briefingIndex > 0) this.stepBriefing(-1); });
+    $('#briefing-next')?.addEventListener('click', () => { this.stepBriefing(1); });
+    $('#briefing-dots')?.addEventListener('click', (e) => {
+      const dot = e.target.closest('[data-briefing-dot]'); if (!dot) return;
+      this.briefingIndex = Number(dot.dataset.briefingDot) || 0;
+      this.audio.play('click');
+      this.renderBriefing();
+    });
+    $('#briefing-modal')?.addEventListener('pointerdown', (e) => {
+      if (e.target === e.currentTarget) this.closeBriefing();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (!this.briefingOpen) return;
+      if (e.code === 'ArrowRight') { e.preventDefault(); this.stepBriefing(1); }
+      else if (e.code === 'ArrowLeft') { e.preventDefault(); if (this.briefingIndex > 0) this.stepBriefing(-1); }
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -325,6 +769,9 @@ export class UI {
     if (this.started) return;
     this.audio.unlock();
     this.audio.play('open');
+    const freshRun = !this._hadSave && this.game.state.buildings.length === 0 && Object.keys(this.game.state.crafted || {}).length === 0;
+    clearInterval(this.deckTimer);
+    this.deckTimer = null;
     this.started = true;
     this._mineHudKey = '';
     this._mineHudPct = -1;
@@ -340,14 +787,15 @@ export class UI {
     this.syncBuildUi();
     this.updateWorldLabels();
     try { document.activeElement?.blur?.(); } catch (e) { /* noop */ }
+    if (freshRun) window.setTimeout(() => { if (this.game.started) this.playArrival(); }, 120);
     window.setTimeout(() => {
       if (!this.game.started) return;
       if (this.game.state.buildings.length === 0) {
-        this.toast('WELCOME, PIONEER', 'Hold MINE beside a glowing blue iron node to gather ore — then tap the HUB to fabricate tools.', 'info', 5200);
+        this.toast('WELCOME, PIONEER', 'Follow the blue glow. Hold MINE at an iron node, then tap the HUB to fabricate tools.', 'info', 5400);
       } else {
-        this.toast('WELCOME BACK, PIONEER', 'Your factory is running. Tap BUILD to expand it.', 'info', 3600);
+        this.toast('WELCOME BACK, PIONEER', 'Your factory is running. Tap BUILD to expand it — or open FIELD BRIEFING in the menu.', 'info', 3600);
       }
-    }, 700);
+    }, 750);
   }
 
   onModeChange(mode) {
@@ -367,9 +815,10 @@ export class UI {
   /* ------------------------------------------------------------------ */
   /*  Sheets / overlays                                                  */
   /* ------------------------------------------------------------------ */
-  isBlocked() { return this.sheet !== null || this.victoryOpen; }
+  isBlocked() { return this.sheet !== null || this.victoryOpen || this.briefingOpen; }
 
   openSheet(name) {
+    if (this.briefingOpen) this.closeBriefing();
     this.closeVictory(true);
     this.sheet = name;
     const modal = $('#' + name + '-modal');
@@ -395,6 +844,7 @@ export class UI {
   }
 
   handleEscape() {
+    if (this.briefingOpen) { this.closeBriefing(); return true; }
     if (this.victoryOpen) { this.closeVictory(); return true; }
     if (this.sheet) { this.closeSheet(); return true; }
     if (this.game.inspected) { this.game.closeInspector(); return true; }
@@ -630,7 +1080,7 @@ export class UI {
       card.classList.toggle('selected', g.mode === 'build' && t === tool);
       card.classList.toggle('locked', !unlocked);
       card.classList.toggle('unaffordable', unlocked && t !== 'demolish' && !g.canAfford(SPECS[t].cost));
-      card.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
+      card.dataset.locked = unlocked ? '0' : '1';
     }
     // Bring the active tool into view when it was chosen from outside the dock (e.g. inspector LINK OUTPUT).
     if (g.mode === 'build') {
@@ -688,8 +1138,9 @@ export class UI {
     const buildBtn = $('#build-btn');
     if (buildBtn && g.started) {
       const locked = !g.hasUnlockedPlacement();
+      const nudge = s.buildings.length === 0 || [3, 6, 9, 13].includes(s.stage);
       buildBtn.classList.toggle('locked', locked);
-      buildBtn.classList.toggle('pulse', !locked && s.buildings.length === 0);
+      buildBtn.classList.toggle('pulse', !locked && nudge && !s.freeplay);
     }
   }
 
@@ -755,8 +1206,9 @@ export class UI {
     const buildBtn = $('#build-btn');
     if (buildBtn && g.started) {
       const locked = !g.hasUnlockedPlacement();
+      const nudge = g.state.buildings.length === 0 || [3, 6, 9, 13].includes(g.state.stage);
       buildBtn.classList.toggle('locked', locked);
-      buildBtn.classList.toggle('pulse', !locked && g.state.buildings.length === 0);
+      buildBtn.classList.toggle('pulse', !locked && nudge && !g.state.freeplay);
     }
     // inventory button badge when milestone newly available? keep simple: pulse button when sheet closed and unshipped items exist
     const invBtn = $('#inventory-btn');
@@ -1258,12 +1710,16 @@ export class UI {
       const key = 'hub';
       const el = this._ensureLabel(key, 'bld hubdeliver');
       const showHub = g.mode === 'build' && g.state.tool === 'conveyor';
-      const hubNear = g.mode !== 'build' && Math.hypot(g.player.x - g.hub.x, g.player.z - g.hub.z) < 19;
+      // Stages that are resolved at the HUB fabricator keep a gentle beacon on the landmark.
+      const hubStages = [1, 2, 4, 5, 8, 11, 12];
+      const canCraftNow = TOOL_RECIPES.some(r => !g.state.crafted?.[r.id] && (!r.unlocks?.length || r.unlocks.every(t => !g.state.tools.includes(t))) && g.canAfford(r.cost));
+      const wantsHub = !g.state.freeplay && (hubStages.includes(g.state.stage) || canCraftNow);
+      const hubNear = g.mode !== 'build' && Math.hypot(g.player.x - g.hub.x, g.player.z - g.hub.z) < (wantsHub ? 34 : 19);
       if (showHub || hubNear) {
         seen.add(key);
-        this._setLabelText(el, 'HUB', showHub ? 'DELIVERY DOCK' : 'TAP TO FABRICATE', '', '#7bf29a');
-        el.classList.toggle('target', showHub ? !!g.linkSource : true);
-        this._placeLabel(el, g.hub.x, g.hub.y + 6.7, g.hub.z, W, H);
+        this._setLabelText(el, 'HUB', showHub ? 'DELIVERY DOCK' : 'TAP TO FABRICATE', '', wantsHub ? '#ffb05e' : '#7bf29a');
+        el.classList.toggle('target', showHub ? !!g.linkSource : !!wantsHub);
+        this._placeLabel(el, g.hub.x, g.hub.y + 9.2, g.hub.z, W, H);
       } else if (el.style.display !== 'none') el.style.display = 'none';
     }
 

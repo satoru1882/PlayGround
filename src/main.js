@@ -455,6 +455,7 @@ function frame(nowMs) {
   }
 
   updateCamera(dt, elapsed);
+  game.updateGuide(blocked ? -1 : elapsed);
   world.update(dt, elapsed, camera);
   if (ui.started) ui.updateWorldLabels();
   post.composer.render();

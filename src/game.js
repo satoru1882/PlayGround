@@ -162,6 +162,35 @@ export class Game {
     this.selectRing.renderOrder = 3;
     scene.add(this.selectRing);
 
+    // Gentle world-space guide beacon pointing at the next objective target.
+    this.guide = new THREE.Group();
+    this.guide.visible = false;
+    const guideRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffa24f, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const guideRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 0.98, 72), guideRingMat);
+    guideRing.rotation.x = -Math.PI / 2;
+    guideRing.position.y = 0.1;
+    this.guide.add(guideRing);
+    const guideOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xffa24f, transparent: true, opacity: 0.28, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const guideOuter = new THREE.Mesh(new THREE.RingGeometry(1.16, 1.2, 72), guideOuterMat);
+    guideOuter.rotation.x = -Math.PI / 2;
+    guideOuter.position.y = 0.1;
+    this.guide.add(guideOuter);
+    const guideGemMat = new THREE.MeshBasicMaterial({
+      color: 0xffc57e, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const guideGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), guideGemMat);
+    guideGem.position.y = 3.1;
+    this.guide.add(guideGem);
+    this.guide.userData = { ring: guideRing, outer: guideOuter, gem: guideGem, ringMat: guideRingMat, outerMat: guideOuterMat, gemMat: guideGemMat };
+    this.guide.renderOrder = 2;
+    scene.add(this.guide);
+
     // Ground pad under the placement ghost
     const padMat = new THREE.MeshBasicMaterial({
       color: 0x6dffa0, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -1857,6 +1886,55 @@ Object.assign(Game.prototype, {
     } else {
       this.selectRing.visible = false;
     }
+  },
+
+  /** Where the soft objective beacon should rest (null hides it). */
+  guideTarget() {
+    if (!this.started || this.state.freeplay) return null;
+    const stage = this.state.stage;
+    if (stage === 0) {
+      const node = (this.aimNode && !this.nodeOccupied(this.aimNode))
+        ? this.aimNode
+        : this.nearestNode(this.player.x, this.player.z, 32, true);
+      return node ? { x: node.x, y: node.y, z: node.z, radius: 1.75, color: 0x65dcff, gem: 0x9be8ff } : null;
+    }
+    if (stage === 3) {
+      const node = this.nearestNode(this.player.x, this.player.z, 26, true);
+      return node ? { x: node.x, y: node.y, z: node.z, radius: 2.0, color: 0x7bf29a, gem: 0xb4ffc8 } : null;
+    }
+    const hubStages = [1, 2, 4, 5, 8, 11, 12, 14];
+    if (hubStages.includes(stage)) {
+      return {
+        x: this.hub.x, y: this.hub.y, z: this.hub.z, radius: 5.5,
+        color: stage === 14 ? 0x65dcff : 0xff9a45,
+        gem: stage === 14 ? 0x9be8ff : 0xffc57e,
+        gemY: 8.9,
+      };
+    }
+    return null;
+  },
+
+  updateGuide(time) {
+    if (!this.guide) return;
+    const tgt = time >= 0 && this.mode !== 'build' ? this.guideTarget() : null;
+    if (!tgt) { this.guide.visible = false; return; }
+    const u = this.guide.userData;
+    this.guide.visible = true;
+    this.guide.position.set(tgt.x, tgt.y + 0.04, tgt.z);
+    const pulse = 0.5 + 0.5 * Math.sin(time * 2.2);
+    const base = tgt.radius;
+    u.ring.scale.setScalar(base * (0.96 + pulse * 0.05));
+    u.outer.scale.setScalar(base * (1.02 + pulse * 0.08));
+    u.outer.rotation.z = time * 0.25;
+    u.ringMat.color.setHex(tgt.color);
+    u.outerMat.color.setHex(tgt.color);
+    u.ringMat.opacity = 0.4 + pulse * 0.26;
+    u.outerMat.opacity = 0.16 + pulse * 0.18;
+    u.gemMat.color.setHex(tgt.gem || tgt.color);
+    u.gemMat.opacity = 0.65 + pulse * 0.3;
+    u.gem.rotation.y = time * 1.25;
+    u.gem.position.y = (tgt.gemY || 3.15) + Math.sin(time * 1.8) * 0.22;
+    u.gem.scale.setScalar(0.9 + pulse * 0.12);
   },
 
   /** Ambient animation while the start screen is shown (simulation paused). */
