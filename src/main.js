@@ -9,6 +9,10 @@ import '@fontsource/inter/700.css';
 import '@fontsource/inter/800.css';
 import './style.css';
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createWorld, terrainHeight } from './world.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
@@ -35,13 +39,24 @@ renderer.setClearColor(0x8fc2e2, 1);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
+renderer.toneMappingExposure = 1.02;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(56, 1, 0.1, 950);
+// Detect software rasterisers (SwiftShader / llvmpipe) and scale the heavy
+// post-processing path so the game stays responsive on CPU-only GPUs.
+let lowPower = false;
+try {
+  const gl = renderer.getContext();
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
+  lowPower = /swiftshader|llvmpipe|software|basic render/i.test(gpu);
+} catch (err) { /* assume hardware GPU */ }
+const coarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches || false;
 
-const world = createWorld(scene);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(56, 1, 0.1, 1100);
+
+const world = createWorld(scene, renderer, { lowPower });
 const game = new Game({ scene, world, camera, domElement: canvas });
 const audio = new AudioEngine();
 const ui = new UI({ game, audio });
@@ -49,13 +64,51 @@ ui.camera = camera;
 ui.init();
 
 /* ------------------------------------------------------------------ */
+/*  Post-processing: HDR render -> subtle bloom -> ACES output         */
+/* ------------------------------------------------------------------ */
+const post = {
+  composer: null,
+  bloom: null,
+  renderPass: null,
+  outputPass: null,
+  pixelRatio: 1,
+  quality: 1,
+};
+function basePixelRatio() {
+  const dpr = window.devicePixelRatio || 1;
+  if (lowPower) return 0.8;
+  if (coarsePointer) return Math.min(dpr, 1.5);
+  return Math.min(dpr, 2);
+}
+{
+  const pr = basePixelRatio();
+  const rt = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    samples: lowPower ? 0 : pr > 1.5 ? 2 : 4,
+  });
+  post.pixelRatio = pr;
+  post.composer = new EffectComposer(renderer, rt);
+  post.composer.setPixelRatio(pr);
+  post.renderPass = new RenderPass(scene, camera);
+  post.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.36, 0.55, 0.92);
+  post.outputPass = new OutputPass();
+  post.composer.addPass(post.renderPass);
+  post.composer.addPass(post.bloom);
+  post.composer.addPass(post.outputPass);
+}
+
+/* ------------------------------------------------------------------ */
 /*  Resize                                                             */
 /* ------------------------------------------------------------------ */
 function resize() {
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const pr = Math.max(0.5, basePixelRatio() * (post.quality < 1 ? 0.72 : 1));
+  post.pixelRatio = pr;
+  renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
+  post.composer.setPixelRatio(pr);
+  post.composer.setSize(w, h);
   camera.aspect = w / h;
   camera.fov = camera.aspect < 0.72 ? 70 : camera.aspect < 1.05 ? 62 : 54;
   camera.updateProjectionMatrix();
@@ -259,14 +312,30 @@ canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 /* ------------------------------------------------------------------ */
 let lastTime = performance.now();
 let elapsed = 0;
+let perfWindow = 0, perfFrames = 0;
 
 function frame(nowMs) {
   const now = typeof nowMs === 'number' ? nowMs : performance.now();
-  let dt = (now - lastTime) / 1000;
+  let rawDt = (now - lastTime) / 1000;
+  let dt = rawDt;
   lastTime = now;
   if (!(dt > 0)) dt = 0.016;
   if (dt > 0.05) dt = 0.05;
   elapsed += dt;
+
+  // Adaptive quality: if a device struggles, drop render resolution and bloom.
+  if (elapsed > 2.5 && rawDt > 0 && rawDt < 0.5) {
+    perfWindow += rawDt; perfFrames++;
+    if (perfWindow > 3.5) {
+      const fps = perfFrames / perfWindow;
+      if (fps < 26 && post.quality > 0) {
+        post.quality = Math.max(0, post.quality - 1);
+        if (post.quality === 0) post.bloom.strength = 0;
+        resize();
+      }
+      perfWindow = 0; perfFrames = 0;
+    }
+  }
 
   const blocked = !ui.started || ui.isBlocked();
   if (blocked) {
@@ -285,9 +354,9 @@ function frame(nowMs) {
   updateCamera(dt, elapsed);
   world.update(dt, elapsed, camera);
   if (ui.started) ui.updateWorldLabels();
-  renderer.render(scene, camera);
+  post.composer.render();
 }
 renderer.setAnimationLoop(frame);
 
 // Convenience handle for debugging and automated smoke checks.
-window.__satisfy = { game, ui, audio, camera, renderer, world, cam, scene };
+window.__satisfy = { game, ui, audio, camera, renderer, world, cam, scene, post };

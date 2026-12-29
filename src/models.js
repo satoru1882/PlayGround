@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {
+  paintMaps, metalMaps, concreteMaps, hazardMaps, rubberMaps, contactShadowTexture,
+} from './textures.js';
 
 /* ------------------------------------------------------------------ */
 /*  Machine definitions                                                */
@@ -57,17 +61,6 @@ export const TOOL_ORDER = ['miner', 'smelter', 'constructor', 'assembler', 'stor
 /* ------------------------------------------------------------------ */
 /*  Material helpers                                                   */
 /* ------------------------------------------------------------------ */
-const matCache = new Map();
-export function M(color, opts = {}) {
-  const key = color + '|' + JSON.stringify(opts);
-  if (!matCache.has(key)) {
-    matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.25, ...opts }));
-  }
-  return matCache.get(key);
-}
-function glow(color, intensity = 2.2, base = 0x111111) {
-  return M(base, { emissive: color, emissiveIntensity: intensity, roughness: 0.3, metalness: 0.2 });
-}
 const COL = {
   orange: 0xf27a1a, orangeHi: 0xff9338, orangeDark: 0xb5540e, orangeDeep: 0x7c3a0c,
   dark: 0x23282e, darker: 0x15191d, steel: 0x8793a0, steelDark: 0x4d5863, light: 0xd3dae0,
@@ -75,17 +68,78 @@ const COL = {
   cyan: 0x3fd8ff, green: 0x6dff92, red: 0xff5a45, amber: 0xffb347,
 };
 
+const matCache = new Map();
+const PAINT_COLORS = new Set([
+  COL.orange, COL.orangeHi, COL.orangeDark, COL.orangeDeep,
+  COL.dark, COL.darker, COL.light,
+  0xe4e9ed, 0x1c2127, 0x46525e, 0x333c45,
+]);
+const METAL_COLORS = new Set([COL.steel, COL.steelDark]);
+const CONCRETE_COLORS = new Set([COL.concrete, COL.concreteDark, 0xa3a19a, 0x75746e]);
+
+/** Classify a flat colour into a procedural PBR surface kind. */
+function surfaceKind(color) {
+  if (PAINT_COLORS.has(color)) return 'paint';
+  if (METAL_COLORS.has(color)) return 'metal';
+  if (CONCRETE_COLORS.has(color)) return 'concrete';
+  if (color === COL.rail) return 'hazard';
+  if (color === COL.belt) return 'rubber';
+  return null;
+}
+
+export function M(color, opts = {}) {
+  const key = color + '|' + JSON.stringify(opts);
+  if (matCache.has(key)) return matCache.get(key);
+  const { roughness = 0.55, metalness = 0.25, smooth = false, ...rest } = opts;
+  const hasSurfaceOverride = smooth || rest.map || rest.emissive !== undefined;
+  const kind = hasSurfaceOverride ? null : surfaceKind(color);
+  const maps = kind === 'paint' ? paintMaps()
+    : kind === 'metal' ? metalMaps()
+    : kind === 'concrete' ? concreteMaps()
+    : kind === 'hazard' ? hazardMaps()
+    : kind === 'rubber' ? rubberMaps() : null;
+
+  const params = {
+    color: kind === 'hazard' ? 0xffffff : color,
+    // With a roughness map the scalar multiplier should stay near 1 so the
+    // painted map's own roughness range drives the highlight response.
+    roughness: maps ? 1.0 : roughness,
+    metalness,
+    ...rest,
+  };
+  if (maps) {
+    const ns = kind === 'metal' ? 0.58 : kind === 'rubber' ? 1.25 : kind === 'concrete' ? 1.05 : 0.36;
+    params.map = maps.map;
+    params.normalMap = maps.normalMap;
+    params.roughnessMap = maps.roughnessMap;
+    params.normalScale = new THREE.Vector2(ns, ns);
+    params.envMapIntensity = rest.envMapIntensity ?? (kind === 'metal' ? 1.25 : 0.95);
+  }
+  const mat = new THREE.MeshStandardMaterial(params);
+  matCache.set(key, mat);
+  return mat;
+}
+function glow(color, intensity = 2.2, base = 0x111111) {
+  return M(base, { emissive: color, emissiveIntensity: intensity, roughness: 0.3, metalness: 0.2 });
+}
+
 /* ------------------------------------------------------------------ */
 /*  Primitive builders                                                 */
 /* ------------------------------------------------------------------ */
 function addBox(g, w, h, d, mat, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  // Slightly chamfered edges catch specular highlights like real stamped panels.
+  const radius = Math.min(0.032, Math.min(w, h, d) * 0.2);
+  const geo = radius > 0.003
+    ? new RoundedBoxGeometry(w, h, d, 2, radius)
+    : new THREE.BoxGeometry(w, h, d);
+  const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   return m;
 }
 function addCyl(g, rTop, rBot, h, seg, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg), mat);
+  const segs = seg <= 6 ? seg : Math.max(12, Math.round(seg * 1.4));
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, segs), mat);
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   return m;
@@ -105,10 +159,27 @@ function addTorus(g, r, tube, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, 
 function addStrut(g, a, b, r, mat, seg = 6) {
   const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
   const dir = vb.clone().sub(va), len = dir.length();
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, Math.max(seg, 10)), mat);
   m.position.copy(va).addScaledVector(dir, 0.5);
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
   m.castShadow = true; m.receiveShadow = true; g.add(m);
+  return m;
+}
+
+// Soft ambient-occlusion blob that grounds every machine on the terrain.
+const decalMat = new THREE.MeshBasicMaterial({
+  map: contactShadowTexture(), color: 0x000000, transparent: true, opacity: 0.8,
+  depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false,
+});
+function addContactShadow(g, radius, aspect = 1) {
+  const geo = new THREE.PlaneGeometry(radius * 2.05, radius * 2.05 * aspect);
+  const m = new THREE.Mesh(geo, decalMat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.028;
+  m.renderOrder = 1;
+  m.userData.isDecal = true;
+  m.name = 'contactShadow';
+  g.add(m);
   return m;
 }
 
@@ -447,6 +518,8 @@ function buildPole() {
   return g;
 }
 
+const BLOB_RADII = { miner: 1.95, smelter: 2.15, constructor: 2.15, assembler: 2.65, storage: 1.95, pole: 0.85 };
+
 export function buildModel(type) {
   let g;
   switch (type) {
@@ -458,15 +531,20 @@ export function buildModel(type) {
     case 'pole': g = buildPole(); break;
     default: g = new THREE.Group();
   }
+  if (BLOB_RADII[type]) addContactShadow(g, BLOB_RADII[type]);
   g.userData.type = type;
   return g;
 }
 
 export function makeGhost(type) {
   const model = buildModel(type);
+  // Strip grounding decals before swapping the ghost material.
+  const decals = [];
+  model.traverse(o => { if (o.userData.isDecal) decals.push(o); });
+  for (const d of decals) d.parent?.remove(d);
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x6dffa0, emissive: 0x2bd96a, emissiveIntensity: 0.8,
-    transparent: true, opacity: 0.56, depthWrite: false, roughness: 0.4, metalness: 0.1,
+    color: 0x6dffa0, emissive: 0x2bd96a, emissiveIntensity: 0.9,
+    transparent: true, opacity: 0.58, depthWrite: false, roughness: 0.35, metalness: 0.1,
   });
   model.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.receiveShadow = false; o.renderOrder = 6; } });
   model.userData.anim = null;
@@ -504,7 +582,11 @@ function makeTextSprite(text, sub) {
 
 export function buildHub() {
   const g = new THREE.Group();
+  addContactShadow(g, 6.1);
   const orange = M(COL.orange, { roughness: 0.42, metalness: 0.38 });
+  // Large curved hull panels skip the UV paint map so highlights stay clean.
+  const hullPaint = M(COL.orange, { roughness: 0.36, metalness: 0.5, smooth: true, envMapIntensity: 1.15 });
+  const capsulePaint = M(COL.light, { roughness: 0.3, metalness: 0.55, smooth: true, envMapIntensity: 1.4 });
   const orangeLight = M(COL.orangeHi, { roughness: 0.4, metalness: 0.35 });
   const orangeDark = M(COL.orangeDark, { roughness: 0.5, metalness: 0.35 });
   const dark = M(COL.dark, { roughness: 0.48, metalness: 0.68 });
@@ -537,12 +619,12 @@ export function buildHub() {
   // lander lower skirt
   addCyl(g, 1.85, 2.05, 0.5, 8, darker, 0, 1.4, 0);
   // hull
-  addCyl(g, 1.22, 1.75, 3.5, 8, orange, 0, 3.3, 0);
+  addCyl(g, 1.22, 1.75, 3.5, 10, hullPaint, 0, 3.3, 0);
   addCyl(g, 1.5, 1.73, 0.26, 8, steel, 0, 2.26, 0);
   addTorus(g, 1.54, 0.055, orangeLight, 0, 2.42, 0, Math.PI / 2, 0, 0, 6, 32);
   addCyl(g, 1.33, 1.47, 0.2, 8, orangeDark, 0, 4.92, 0);
   // white command capsule
-  addSphere(g, 1.24, light, 0, 5.22, 0, 1, 1.05, 1, 20);
+  addSphere(g, 1.24, capsulePaint, 0, 5.22, 0, 1, 1.05, 1, 24);
   addTorus(g, 0.98, 0.13, glassMat, 0, 5.42, 0, Math.PI / 2, 0, 0, 8, 32);
   addTorus(g, 1.14, 0.05, orange, 0, 5.05, 0, Math.PI / 2, 0, 0, 6, 32);
   // windows
@@ -656,7 +738,7 @@ export function buildPioneer() {
   const orange = M(COL.orange, { roughness: 0.5, metalness: 0.25 });
   const orangeDark = M(COL.orangeDark, { roughness: 0.55, metalness: 0.3 });
   const dark = M(0x1c2127, { roughness: 0.6, metalness: 0.45 });
-  const pad = M(0xe4e9ed, { roughness: 0.45, metalness: 0.25 });
+  const pad = M(0xe4e9ed, { roughness: 0.4, metalness: 0.35, smooth: true, envMapIntensity: 1.15 });
   const steel = M(COL.steel, { roughness: 0.35, metalness: 0.8 });
   const visorMat = glow(0x2fd4ff, 1.1, 0x071c27);
   const glowMat = glow(0xff7a1a, 2.2, 0x1d0a02);
@@ -765,9 +847,23 @@ function makeRibbonGeometry(curve, halfWidth, offset, yOff, segments = 40) {
   return g;
 }
 
-const beltMat = new THREE.MeshStandardMaterial({ color: 0x1a1e22, roughness: 0.92, metalness: 0.1, side: THREE.DoubleSide });
-const railMat = new THREE.MeshStandardMaterial({ color: 0xf2a21f, roughness: 0.55, metalness: 0.3, side: THREE.DoubleSide });
-const legMat = new THREE.MeshStandardMaterial({ color: 0x3d4650, roughness: 0.5, metalness: 0.65 });
+const rubber = rubberMaps();
+const beltMat = new THREE.MeshStandardMaterial({
+  color: 0x2a2e33, map: rubber.map, normalMap: rubber.normalMap, roughnessMap: rubber.roughnessMap,
+  roughness: 1.0, metalness: 0.08, normalScale: new THREE.Vector2(1.3, 1.3),
+  envMapIntensity: 0.7, side: THREE.DoubleSide,
+});
+const railPaint = paintMaps();
+const railMat = new THREE.MeshStandardMaterial({
+  color: COL.rail, map: railPaint.map, normalMap: railPaint.normalMap, roughnessMap: railPaint.roughnessMap,
+  roughness: 1.0, metalness: 0.3, normalScale: new THREE.Vector2(0.6, 0.6),
+  envMapIntensity: 1.0, side: THREE.DoubleSide,
+});
+const legMetal = metalMaps();
+const legMat = new THREE.MeshStandardMaterial({
+  color: 0x525d69, map: legMetal.map, normalMap: legMetal.normalMap, roughnessMap: legMetal.roughnessMap,
+  roughness: 1.0, metalness: 0.72, normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 1.2,
+});
 
 export function buildBeltMeshes(curve, length) {
   const group = new THREE.Group();
