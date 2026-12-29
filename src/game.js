@@ -88,6 +88,8 @@ export class Game {
 
     // Pioneer
     this.playerModel = buildPioneer();
+    // First-person view: the suit model still animates but never blocks the camera.
+    this.playerModel.visible = false;
     scene.add(this.playerModel);
     this.playerModel.position.set(this.player.x, this.player.y, this.player.z);
     this.playerModel.rotation.y = this.player.facing;

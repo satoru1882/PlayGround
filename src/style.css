@@ -164,6 +164,22 @@ svg { display: block; }
 .res-chip.zero { opacity: .65; }
 
 /* ================================================================ */
+/*  First-person crosshair                                           */
+/* ================================================================ */
+#crosshair {
+  position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  pointer-events: none; opacity: 0; transition: opacity .25s ease; z-index: 22;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+}
+#crosshair i { position: absolute; background: rgba(255, 255, 255, 0.92); border-radius: 1px; }
+#crosshair i:nth-child(1) { left: 12px; top: 0; width: 2px; height: 7px; }
+#crosshair i:nth-child(2) { left: 12px; bottom: 0; width: 2px; height: 7px; }
+#crosshair i:nth-child(3) { top: 12px; left: 0; width: 7px; height: 2px; }
+#crosshair i:nth-child(4) { top: 12px; right: 0; width: 7px; height: 2px; }
+#crosshair b { position: absolute; left: 11px; top: 11px; width: 4px; height: 4px; border-radius: 50%; background: var(--orange-hi); box-shadow: 0 0 6px rgba(255, 140, 50, 0.9); }
+#app.started.explore-mode:not(.sheet-open) #crosshair { opacity: .82; }
+
+/* ================================================================ */
 /*  Controls                                                         */
 /* ================================================================ */
 .game-control { opacity: 0; visibility: hidden; transition: opacity .25s ease; }
@@ -760,6 +776,139 @@ svg { display: block; }
 @media (max-width: 899px) and (min-height: 730px) {
   #resource-strip { top: calc(148px + var(--safe-t)); }
   #build-banner { top: calc(186px + var(--safe-t)); }
+}
+
+/* ================================================================ */
+/*  Rotate gate — landscape-first on phones & tablets                */
+/* ================================================================ */
+#rotate-gate {
+  display: none; position: absolute; inset: 0; z-index: 200;
+  align-items: center; justify-content: center; text-align: center; padding: 30px;
+  background:
+    radial-gradient(90% 60% at 50% 38%, rgba(255, 122, 26, 0.14) 0%, transparent 62%),
+    linear-gradient(180deg, #0a1118 0%, #060a0d 100%);
+}
+.rg-inner { display: flex; flex-direction: column; align-items: center; max-width: 320px; }
+.rg-phone {
+  position: relative; width: 62px; height: 106px; margin-bottom: 26px;
+  border: 3px solid var(--orange); border-radius: 13px;
+  background: linear-gradient(160deg, rgba(255, 122, 26, 0.16), rgba(8, 12, 16, 0.6));
+  box-shadow: 0 0 34px rgba(255, 122, 26, 0.28), inset 0 0 18px rgba(0, 0, 0, 0.5);
+  animation: rgRotate 2.6s cubic-bezier(.45, 0, .2, 1) infinite;
+}
+.rg-phone i {
+  position: absolute; left: 50%; top: 8px; width: 18px; height: 3px; margin-left: -9px;
+  border-radius: 2px; background: rgba(255, 255, 255, 0.4);
+}
+.rg-phone b {
+  position: absolute; left: 50%; bottom: 7px; width: 8px; height: 8px; margin-left: -4px;
+  border-radius: 50%; background: var(--orange-hi); box-shadow: 0 0 10px var(--orange);
+}
+@keyframes rgRotate {
+  0%, 12% { transform: rotate(0deg); }
+  48%, 66% { transform: rotate(90deg); }
+  98%, 100% { transform: rotate(90deg); }
+}
+.rg-kicker { font: 700 10px/1 var(--font-body); letter-spacing: .24em; color: var(--orange-hi); margin-bottom: 8px; }
+.rg-title { font: 800 30px/1 var(--font-head); letter-spacing: .03em; color: #fff; text-transform: uppercase; }
+.rg-copy { margin-top: 10px; font: 500 12.5px/1.5 var(--font-body); color: #a9b8c3; }
+@media (orientation: portrait) and (max-width: 1023px) {
+  #rotate-gate { display: flex; }
+}
+
+/* ================================================================ */
+/*  Horizontal / landscape phones                                    */
+/* ================================================================ */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud-left { top: calc(8px + var(--safe-t)); left: calc(12px + var(--safe-l)); max-width: 300px; }
+  .brand-row { display: none; }
+  #objective-card { width: 286px; padding: 7px 10px 8px 11px; }
+  .obj-step { font-size: 8.5px; }
+  .obj-tag { font-size: 8px; }
+  .obj-title { font-size: 19px; margin-bottom: 2px; }
+  .obj-desc { display: none; }
+  .obj-progress-row { margin-top: 4px; }
+  .hud-right { top: calc(8px + var(--safe-t)); right: calc(12px + var(--safe-r)); flex-direction: row; align-items: center; gap: 6px; }
+  #power-chip { height: 26px; padding: 0 7px; font-size: 9.5px; }
+  .hud-btn { height: 28px; padding: 0 8px; font-size: 9px; }
+  .hud-btn svg { width: 14px; height: 14px; }
+  .hud-btn.square { width: 28px; }
+  /* Resource chips live in the slot between the objective card and the right HUD. */
+  #resource-strip {
+    top: calc(8px + var(--safe-t)); left: calc(308px + var(--safe-l)); right: calc(204px + var(--safe-r));
+    max-width: none; padding-right: 0; transform: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 86%, transparent 100%);
+  }
+  .res-chip { height: 25px; padding: 0 5px; gap: 4px; font-size: 10px; }
+  .res-chip svg { width: 13px; height: 13px; }
+  .res-name { display: none; }
+  #joystick { width: 94px; height: 94px; left: calc(16px + var(--safe-l)); bottom: calc(14px + var(--safe-b)); }
+  #joy-label { display: none; }
+  .joy-knob { width: 42px; height: 42px; margin: -21px 0 0 -21px; }
+  #explore-buttons { right: calc(16px + var(--safe-r)); bottom: calc(14px + var(--safe-b)); flex-direction: row; align-items: flex-end; gap: 10px; }
+  #jump-btn { width: 52px; height: 52px; }
+  #build-btn { width: 76px; height: 76px; font-size: 19px; }
+  #build-btn svg { width: 24px; height: 24px; }
+  #hint-bar { display: none; }
+  #toasts { bottom: calc(86px + var(--safe-b)); width: min(360px, 64vw); }
+  #app.build-mode #toasts { bottom: calc(226px + var(--safe-b)); }
+
+  #start-screen {
+    background: linear-gradient(90deg, rgba(4, 8, 12, 0.88) 0%, rgba(4, 8, 12, 0.52) 46%, rgba(4, 8, 12, 0.1) 100%);
+  }
+  .start-top { top: calc(10px + var(--safe-t)); left: calc(16px + var(--safe-l)); right: calc(16px + var(--safe-r)); font-size: 8.5px; }
+  .start-content { left: calc(28px + var(--safe-l)); right: auto; bottom: calc(22px + var(--safe-b)); width: min(430px, 54vw); }
+  .logo { font-size: clamp(62px, 13vh, 98px); margin-left: -2px; }
+  .logo-sub { font-size: 11px; margin-top: 4px; letter-spacing: .26em; }
+  .start-kicker { font-size: 8.5px; margin-bottom: 2px; }
+  .start-copy { display: none; }
+  .start-features { margin: 10px 0 12px 0; gap: 12px; }
+  .feat-ico { width: 26px; height: 26px; }
+  .feat b { font-size: 9.5px; }
+  .start-content .cta-btn { width: auto; min-width: 232px; height: 46px; font-size: 22px; padding: 0 20px; }
+  .start-foot { margin: 8px 0 0 2px; text-align: left; }
+  .start-version { display: block; right: calc(16px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); font-size: 8px; }
+
+  #build-ui { padding-bottom: calc(4px + var(--safe-b)); }
+  #build-ui::before { top: -28px; }
+  #build-banner { top: calc(42px + var(--safe-t)); padding: 5px 12px 6px; min-width: 180px; }
+  .bb-tag { font-size: 8px; }
+  .bb-title { font-size: 18px; }
+  .bb-hint { display: none; }
+  #recipe-row { padding-bottom: 4px; }
+  .recipe-pill, .recipe-auto { height: 32px; min-height: 32px; font-size: 10px; padding: 0 10px; }
+  .tool-dock { gap: 5px; padding: 2px 10px 2px; }
+  .tool-card { flex: 0 0 66px; height: 60px; padding: 4px 4px 3px; gap: 1px; }
+  .tool-card .tool-ico { width: 22px; height: 22px; }
+  .tool-card .tool-name { font-size: 10.5px; }
+  .tool-card .tool-cost { display: none; }
+  #build-actions { right: calc(14px + var(--safe-r)); bottom: calc(112px + var(--safe-b)); gap: 6px; }
+  .sq-btn { width: 44px; height: 44px; font-size: 7px; }
+  .sq-btn svg { width: 18px; height: 18px; }
+  .sq-btn.small { width: 36px; height: 36px; }
+  .place-btn { height: 52px; padding: 0 16px 0 13px; font-size: 21px; }
+  .place-btn svg { width: 20px; height: 20px; }
+  #app.build-mode #joystick { bottom: calc(112px + var(--safe-b)); width: 86px; height: 86px; }
+  #inspector { top: calc(8px + var(--safe-t)); right: calc(12px + var(--safe-r)); width: 276px; max-height: calc(100dvh - 90px); padding: 9px 10px; }
+  .insp-title { font-size: 22px; }
+  .sheet-panel { width: min(400px, 90vw); max-height: calc(100dvh - 20px); }
+  .victory-card { padding: 18px 22px 16px; }
+  .victory-title { font-size: 48px; }
+  .victory-copy { font-size: 11.5px; margin-top: 6px; }
+  .victory-stats { margin: 12px 0; }
+}
+
+/* Narrower landscape phones (e.g. 667x375): tighten the top HUD so the
+   resource chips keep a usable slot without colliding with either side. */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 720px) {
+  #objective-card { width: 224px; }
+  .obj-title { font-size: 17px; }
+  .hud-left { max-width: 240px; }
+  #resource-strip { left: calc(244px + var(--safe-l)); right: calc(196px + var(--safe-r)); }
+  #power-chip { padding: 0 5px; font-size: 8.5px; gap: 3px; }
+  .hud-btn { padding: 0 6px; }
+  .hud-btn.square { width: 26px; height: 26px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

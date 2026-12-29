@@ -109,30 +109,53 @@ function resize() {
   renderer.setSize(w, h, false);
   post.composer.setPixelRatio(pr);
   post.composer.setSize(w, h);
+  baseFov = camera.aspect < 0.72 ? 70 : camera.aspect < 1.05 ? 62 : 54;
   camera.aspect = w / h;
-  camera.fov = camera.aspect < 0.72 ? 70 : camera.aspect < 1.05 ? 62 : 54;
   camera.updateProjectionMatrix();
 }
+let baseFov = 56;
 resize();
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => window.setTimeout(resize, 120));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
 window.addEventListener('pageshow', resize);
 
+// Landscape-first on phones: request fullscreen + lock to landscape once play
+// begins (permitted on Android Chrome and similar). Browsers that disallow it
+// fall back to the rotate gate, and device rotation still triggers a resize.
+function tryLockLandscape() {
+  if (!window.matchMedia?.('(pointer: coarse)').matches) return;
+  const lock = () => {
+    try {
+      const p = window.screen?.orientation?.lock?.('landscape');
+      if (p && p.catch) p.catch(() => {});
+    } catch (err) { /* unsupported */ }
+  };
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      const p = el.requestFullscreen({ navigationUI: 'hide' });
+      if (p && p.then) p.then(lock).catch(lock); else lock();
+    } else lock();
+  } catch (err) { lock(); }
+}
+document.getElementById('start-btn')?.addEventListener('click', tryLockLandscape);
+
 /* ------------------------------------------------------------------ */
-/*  Camera rig                                                         */
+/*  Camera rig — first person on foot, tactical overhead while building */
 /* ------------------------------------------------------------------ */
 const cam = {
   yaw: 0,
-  pitch: 0.28,
-  dist: 8,
-  tx: 0, ty: 3.4, tz: 0,
-  explorePitch: 0.28,
+  lookPitch: 0,          // first-person pitch in radians (+ looks up)
   buildPitch: 0.9,
+  tx: 0, ty: 3.4, tz: 0,
   exploreZoom: 1,
   buildZoom: 1,
   booted: false,
+  mode: 'intro',
+  bobPhase: 0,
 };
+const EYE_HEIGHT = 1.68;
 const tmpTarget = new THREE.Vector3();
 const tmpPos = new THREE.Vector3();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -151,37 +174,73 @@ function introCamera(time) {
   tmpTarget.set(-rx * off, 3.4, -rz * off);
   camera.lookAt(tmpTarget);
   cam.tx = tmpTarget.x; cam.ty = tmpTarget.y; cam.tz = tmpTarget.z;
+  cam.mode = 'intro';
 }
 
 function updateCamera(dt, time) {
+  // Vertical bob only while walking on the ground; the horizon stays level.
   if (!ui.started) { introCamera(time); return; }
+  const prevMode = cam.mode;
   const g = game;
   const explore = g.mode !== 'build';
-  let dx, dy, dz, targetDist;
+  const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+
   if (explore) {
-    dx = g.player.x; dy = g.player.y + 1.55; dz = g.player.z;
-    cam.pitch += (cam.explorePitch - cam.pitch) * (1 - Math.exp(-dt * 6));
-    targetDist = (camera.aspect < 0.72 ? 8.2 : 7.4) * cam.exploreZoom;
-  } else {
-    const c = g.cursor;
-    dx = c.x; dy = g.heightAt(c.x, c.z) + 0.9; dz = c.z;
-    cam.pitch += (cam.buildPitch - cam.pitch) * (1 - Math.exp(-dt * 5));
-    targetDist = (camera.aspect < 0.72 ? 25 : camera.aspect < 1.1 ? 23 : 21) * cam.buildZoom;
+    const p = g.player;
+    const speedNorm = p.grounded ? Math.min(1, (p.speed || 0) / 5.5) : 0;
+    cam.bobPhase += dt * (6.4 + speedNorm * 5.8) * speedNorm;
+    const bobY = Math.sin(cam.bobPhase * 2) * 0.034 * speedNorm;
+    const bobX = Math.cos(cam.bobPhase) * 0.024 * speedNorm;
+    const rx = Math.cos(cam.yaw), rz = Math.sin(cam.yaw);
+    tmpPos.set(
+      p.x + rx * bobX,
+      p.y + EYE_HEIGHT + bobY,
+      p.z + rz * bobX,
+    );
+    if (!cam.booted || prevMode === 'intro') {
+      cam.booted = true;
+      camera.position.copy(tmpPos);
+    } else {
+      // Faster follow on foot; slightly softer when stepping out of build view.
+      const k = 1 - Math.exp(-dt * (prevMode === 'explore' ? 24 : 9));
+      camera.position.lerp(tmpPos, k);
+    }
+    cam.mode = 'explore';
+    cam.lookPitch = clamp(cam.lookPitch, -0.72, 0.85);
+    const cp = Math.cos(cam.lookPitch), sp = Math.sin(cam.lookPitch);
+    tmpTarget.set(
+      camera.position.x + fx * cp,
+      camera.position.y + sp,
+      camera.position.z + fz * cp,
+    );
+    const targetFov = baseFov * cam.exploreZoom;
+    if (Math.abs(camera.fov - targetFov) > 0.01) {
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 10));
+      camera.updateProjectionMatrix();
+    }
+    camera.lookAt(tmpTarget);
+    return;
   }
-  if (!cam.booted) {
-    cam.booted = true;
-    cam.tx = dx; cam.ty = dy; cam.tz = dz;
-    cam.pitch = explore ? cam.explorePitch : cam.buildPitch;
-    cam.dist = targetDist;
+
+  // Build mode keeps the elevated tactical view focused on the build cursor.
+  const c = g.cursor;
+  const dx = c.x, dy = g.heightAt(c.x, c.z) + 0.9, dz = c.z;
+  const targetDist = (camera.aspect < 0.72 ? 25 : camera.aspect < 1.1 ? 23 : 21) * cam.buildZoom;
+  if (!cam.booted) cam.booted = true;
+  if (prevMode !== 'build') {
+    // Seed the orbit from the player and pull up/out smoothly to the cursor.
+    cam.tx = g.player.x; cam.ty = g.player.y + EYE_HEIGHT * 0.7; cam.tz = g.player.z;
+    cam.dist = 7.5;
+    cam.buildPitch = 0.68;
   }
-  const k = 1 - Math.exp(-dt * (explore ? 8 : 6.5));
+  cam.mode = 'build';
+  const k = 1 - Math.exp(-dt * 6.5);
   cam.tx += (dx - cam.tx) * k;
   cam.ty += (dy - cam.ty) * k;
   cam.tz += (dz - cam.tz) * k;
   cam.dist += (targetDist - cam.dist) * (1 - Math.exp(-dt * 5.5));
 
-  const pitch = clamp(cam.pitch, 0.05, 1.32);
-  const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+  const pitch = clamp(cam.buildPitch, 0.42, 1.32);
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   tmpTarget.set(cam.tx, cam.ty, cam.tz);
   tmpPos.set(
@@ -191,7 +250,12 @@ function updateCamera(dt, time) {
   );
   const minY = terrainHeight(tmpPos.x, tmpPos.z) + 0.55;
   if (tmpPos.y < minY) tmpPos.y = minY;
-  camera.position.lerp(tmpPos, 1 - Math.exp(-dt * 13));
+  camera.position.lerp(tmpPos, 1 - Math.exp(-dt * (prevMode === 'build' ? 8.5 : 5.5)));
+  const targetFov = baseFov;
+  if (Math.abs(camera.fov - targetFov) > 0.01) {
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 10));
+    camera.updateProjectionMatrix();
+  }
   camera.lookAt(tmpTarget);
 }
 
@@ -278,7 +342,7 @@ canvas.addEventListener('pointermove', (e) => {
   const sens = e.pointerType === 'mouse' ? 0.0042 : 0.0058;
   cam.yaw -= dx * sens;
   if (game.mode === 'build') cam.buildPitch = clamp(cam.buildPitch - dy * 0.0035, 0.48, 1.3);
-  else cam.explorePitch = clamp(cam.explorePitch - dy * 0.0035, 0.05, 0.82);
+  else cam.lookPitch = clamp(cam.lookPitch - dy * 0.0035, -0.72, 0.85);
   e.preventDefault();
 });
 
@@ -301,7 +365,7 @@ canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const k = Math.exp(clamp(e.deltaY, -140, 140) * 0.0012);
   if (game.mode === 'build') cam.buildZoom = clamp(cam.buildZoom * k, 0.62, 1.35);
-  else cam.exploreZoom = clamp(cam.exploreZoom * k, 0.62, 1.5);
+  else cam.exploreZoom = clamp(cam.exploreZoom * k, 0.78, 1.3);
 }, { passive: false });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());

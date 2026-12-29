@@ -10,8 +10,8 @@
     <meta name="description" content="SATISFY — a first-person-style mobile factory builder. Explore an alien frontier, mine resources, connect machines with conveyors and automate a Smart Plating orbital shipment." />
     <title>SATISFY — Mobile Factory Builder</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23070b0e'/%3E%3Cpath d='M32 8 56 32 32 56 8 32Z' fill='%23ff7a1a'/%3E%3Cpath d='M32 20 44 32 32 44 20 32Z' fill='%23ffb05e'/%3E%3C/svg%3E" />
-    <script type="module" crossorigin src="./assets/index-BCMnLWcN.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CGDf7dH5.css">
+    <script type="module" crossorigin src="./assets/index-8IAsadnY.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DZ49QNUE.css">
   </head>
   <body>
     <div id="app">
@@ -54,6 +54,7 @@
         </div>
 
         <div id="resource-strip" aria-label="Key resources"></div>
+        <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
       </div>
 
       <!-- ============================= BUILD MODE CHROME ============================= -->
@@ -215,6 +216,16 @@
             <button id="menu-reset" class="menu-btn danger" type="button">RESET FACTORY <span id="menu-reset-note">TAP TWICE</span></button>
             <div class="save-note">Progress saves automatically to this browser. Resetting erases the factory and inventory permanently.</div>
           </div>
+        </div>
+      </div>
+
+      <!-- ============================= ORIENTATION GATE ============================= -->
+      <div id="rotate-gate" role="dialog" aria-label="Rotate device to landscape">
+        <div class="rg-inner">
+          <div class="rg-phone"><i></i><b></b></div>
+          <div class="rg-kicker">LANDSCAPE REQUIRED</div>
+          <div class="rg-title">ROTATE YOUR DEVICE</div>
+          <div class="rg-copy">SATISFY is built for horizontal play. Turn your phone sideways to deploy.</div>
         </div>
       </div>
 

@@ -308,7 +308,7 @@ export class UI {
     $('#joy-label').textContent = mode === 'build' ? 'PAN' : 'MOVE';
     $('#hint-bar').textContent = mode === 'build'
       ? 'STICK PAN · DRAG ORBIT · R ROTATE · F PLACE · ESC EXIT'
-      : 'WASD MOVE · DRAG LOOK · SPACE JUMP · B BUILD';
+      : 'WASD MOVE · DRAG TO LOOK · SPACE JUMP · B BUILD';
     if (this.joy.active) { this.joy.x = 0; this.joy.y = 0; this.joy.active = false; this.joy.pointerId = null; $('#joystick').classList.remove('active'); $('#joy-knob').style.transform = 'translate(0px,0px)'; }
     this._ghostSig = '';
     this._bannerKey = '';

@@ -127,10 +127,11 @@ function glow(color, intensity = 2.2, base = 0x111111) {
 /*  Primitive builders                                                 */
 /* ------------------------------------------------------------------ */
 function addBox(g, w, h, d, mat, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
-  // Slightly chamfered edges catch specular highlights like real stamped panels.
-  const radius = Math.min(0.032, Math.min(w, h, d) * 0.2);
+  // Generous chamfers with extra segments catch specular highlights like real
+  // stamped / cast panels, giving structures a high-poly silhouette.
+  const radius = Math.min(0.045, Math.min(w, h, d) * 0.22);
   const geo = radius > 0.003
-    ? new RoundedBoxGeometry(w, h, d, 2, radius)
+    ? new RoundedBoxGeometry(w, h, d, 3, radius)
     : new THREE.BoxGeometry(w, h, d);
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
@@ -138,25 +139,25 @@ function addBox(g, w, h, d, mat, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
   return m;
 }
 function addCyl(g, rTop, rBot, h, seg, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-  const segs = seg <= 6 ? seg : Math.max(12, Math.round(seg * 1.4));
+  const segs = seg <= 6 ? seg : seg <= 8 ? 20 : Math.max(20, Math.round(seg * 1.8));
   const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, segs), mat);
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   return m;
 }
-function addSphere(g, r, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, seg = 12) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(6, seg - 4)), mat);
+function addSphere(g, r, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, seg = 20) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, Math.max(seg, 16), Math.max(12, seg - 4)), mat);
   m.position.set(x, y, z); m.scale.set(sx, sy, sz);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   return m;
 }
-function addTorus(g, r, tube, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, radial = 8, tubular = 28) {
-  const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, radial, tubular), mat);
+function addTorus(g, r, tube, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, radial = 10, tubular = 40) {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, Math.max(radial, 8), Math.max(tubular, 27)), mat);
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   return m;
 }
-function addStrut(g, a, b, r, mat, seg = 6) {
+function addStrut(g, a, b, r, mat, seg = 10) {
   const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
   const dir = vb.clone().sub(va), len = dir.length();
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, Math.max(seg, 10)), mat);
@@ -164,6 +165,96 @@ function addStrut(g, a, b, r, mat, seg = 6) {
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   return m;
+}
+
+/** Proper toothed gear (extruded profile with bevel) for mechanical detail. */
+function addGear(g, radius, thickness, teeth, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const shape = new THREE.Shape();
+  const steps = teeth * 4;
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const tooth = (i % 4 === 0 || i % 4 === 1) ? 1 : 0.78;
+    const r = radius * tooth;
+    const px = Math.cos(a) * r, py = Math.sin(a) * r;
+    if (i === 0) shape.moveTo(px, py); else shape.lineTo(px, py);
+  }
+  shape.closePath();
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, radius * 0.34, 0, Math.PI * 2, true);
+  shape.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness, bevelEnabled: true, bevelSegments: 2,
+    bevelSize: Math.min(0.018, thickness * 0.25), bevelThickness: 0.015, curveSegments: 6,
+  });
+  geo.translate(0, 0, -thickness / 2);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+  m.castShadow = true; m.receiveShadow = true; g.add(m);
+  return m;
+}
+
+/** Ring of hex bolts around a horizontal circular flange. */
+function addBoltRing(g, radius, count, mat, x, y, z, boltR = 0.045, boltH = 0.06, rx = 0, ry = 0, rz = 0) {
+  // Build in a temporary group so arbitrary axis orientation is easy.
+  const ring = new THREE.Group();
+  ring.position.set(x, y, z); ring.rotation.set(rx, ry, rz);
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(boltR, boltR, boltH, 6), mat);
+    bolt.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
+    bolt.castShadow = true; ring.add(bolt);
+  }
+  g.add(ring);
+  return ring;
+}
+
+/** Framed louvered vent facing +z. */
+function addVent(g, w, h, x, y, z, frameMat, slatMat, slats = 7) {
+  addBox(g, w, h, 0.07, frameMat, x, y, z);
+  for (let i = 0; i < slats; i++) {
+    const sy = y - h * 0.38 + (i / Math.max(1, slats - 1)) * h * 0.76;
+    addBox(g, w * 0.8, Math.max(0.025, h / slats * 0.42), 0.05, slatMat, x, sy, z + 0.045, 0, 0.35);
+  }
+}
+
+/** Side handrail / guard rail following a straight edge. */
+function addRailRun(g, a, b, mat, postEvery = 1.1, height = 0.9) {
+  const ax = a[0], az = a[1], bx = b[0], bz = b[1], baseY = a[2];
+  const len = Math.hypot(bx - ax, bz - az);
+  const n = Math.max(1, Math.round(len / postEvery));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+    addStrut(g, [px, baseY, pz], [px, baseY + height, pz], 0.025, mat, 8);
+  }
+  addStrut(g, [ax, baseY + height, az], [bx, baseY + height, bz], 0.032, mat, 10);
+  addStrut(g, [ax, baseY + height * 0.52, az], [bx, baseY + height * 0.52, bz], 0.022, mat, 8);
+}
+
+/** Ladder with two rails and rungs. */
+function addLadder(g, x, z, yBottom, yTop, mat, width = 0.4, rungs = 8) {
+  for (const sx of [-width / 2, width / 2]) {
+    addStrut(g, [x + sx, yBottom, z], [x + sx, yTop, z], 0.025, mat, 8);
+  }
+  for (let i = 1; i < rungs; i++) {
+    const y = yBottom + (i / rungs) * (yTop - yBottom);
+    addStrut(g, [x - width / 2, y, z], [x + width / 2, y, z], 0.022, mat, 8);
+  }
+}
+
+/** Flanged pipe run between two points (metallic, with collars). */
+function addPipe(g, a, b, r, mat, flangeMat) {
+  addStrut(g, a, b, r, mat, 12);
+  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+  const dir = vb.clone().sub(va), len = dir.length();
+  if (len < 0.25) return;
+  dir.normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  for (const t of [0.12, 0.5, 0.88]) {
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.45, r * 1.45, r * 1.1, 12), flangeMat || mat);
+    f.position.copy(va).addScaledVector(dir, len * t);
+    f.quaternion.copy(q); f.castShadow = true; g.add(f);
+  }
 }
 
 // Soft ambient-occlusion blob that grounds every machine on the terrain.
@@ -214,6 +305,7 @@ function addHazardStripe(g, w, d, x, y, z) {
 function buildMiner() {
   const g = new THREE.Group();
   const orange = M(COL.orange, { roughness: 0.44, metalness: 0.35 });
+  const orangeDark = M(COL.orangeDark, { roughness: 0.5, metalness: 0.35 });
   const dark = M(COL.dark, { roughness: 0.5, metalness: 0.65 });
   const steel = M(COL.steel, { roughness: 0.35, metalness: 0.78 });
   const light = M(COL.light, { roughness: 0.45, metalness: 0.4 });
@@ -237,18 +329,70 @@ function buildMiner() {
   addBox(g, 1.2, 0.16, 0.28, orange, 0, 2.6, 0.72);
   const drill = new THREE.Group(); drill.position.set(0, 1.55, 0.92); g.add(drill);
   addCyl(drill, 0.3, 0.42, 0.95, 8, steel, 0, 0.35, 0);
-  const bit = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 8), steel);
+  const bit = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 24), steel);
   bit.position.y = -0.55; bit.rotation.x = Math.PI; bit.castShadow = true; drill.add(bit);
-  addTorus(drill, 0.46, 0.07, orange, 0, 0.42, 0, Math.PI / 2, 0, 0, 6, 18);
+  // helical flutes milled into the bit
+  for (let i = 0; i < 5; i++) {
+    addTorus(drill, 0.33 - i * 0.058, 0.028, dark, 0, -0.2 - i * 0.145, 0, Math.PI / 2, 0, 0, 8, 28);
+  }
+  addTorus(drill, 0.46, 0.07, orange, 0, 0.42, 0, Math.PI / 2, 0, 0, 8, 36);
   // drill piston collar
-  addCyl(g, 0.62, 0.68, 0.2, 10, dark, 0, 1.16, 0.92, Math.PI / 2, 0, 0);
+  addCyl(g, 0.62, 0.68, 0.2, 16, dark, 0, 1.16, 0.92, Math.PI / 2, 0, 0);
+  addBoltRing(g, 0.5, 10, steel, 0, 1.16, 1.03, 0.035, 0.05, Math.PI / 2, 0, 0);
   // beacon
   const beaconMat = glow(0x62dcff, 2.2, 0x0c1a22);
-  addCyl(g, 0.08, 0.1, 0.22, 8, dark, 0.5, 2.12, -0.9);
-  const beacon = addSphere(g, 0.095, beaconMat, 0.5, 2.28, -0.9, 1, 1, 1, 8);
+  addCyl(g, 0.08, 0.1, 0.22, 16, dark, 0.5, 2.12, -0.9);
+  const beacon = addSphere(g, 0.095, beaconMat, 0.5, 2.28, -0.9, 1, 1, 1, 16);
   addPort(g, 0, 1.42, 1.6, 1, true);
   addBox(g, 0.72, 0.36, 0.7, dark, 0, 1.25, 1.42, 0, 0.35);
   addHazardStripe(g, 0.62, 0.2, 0, 1.46, 1.33);
+
+  // --- high-poly structural detail -----------------------------------
+  // anchor footings and base cross-members
+  for (const fx of [-1.02, 1.02]) for (const fz of [-1.35, 1.35]) {
+    addCyl(g, 0.3, 0.36, 0.18, 20, dark, fx, 0.13, fz);
+    addBoltRing(g, 0.2, 6, steel, fx, 0.235, fz);
+  }
+  addBox(g, 2.45, 0.12, 0.22, dark, 0, 0.26, -0.95);
+  addBox(g, 2.45, 0.12, 0.22, dark, 0, 0.26, 0.95);
+  // side service panels, seam ribs and grab rails
+  for (const sx of [-1, 1]) {
+    addBox(g, 0.05, 0.85, 1.25, orangeDark, sx * 0.89, 1.22, -0.38);
+    for (let i = 0; i < 3; i++) addBox(g, 0.05, 0.04, 1.1, steel, sx * 0.925, 0.98 + i * 0.22, -0.38);
+    addStrut(g, [sx * 0.96, 1.78, -0.86], [sx * 0.96, 1.78, -0.42], 0.025, steel, 8);
+    addStrut(g, [sx * 0.96, 1.78, -0.42], [sx * 0.9, 1.78, -0.42], 0.02, steel, 8);
+  }
+  addBoltRing(g, 0.36, 8, steel, 0, 1.92, -0.42, 0.042, 0.05);
+  // front grille + fasteners on the face plate
+  addVent(g, 0.74, 0.5, 0.42, 1.28, 0.455, dark, dark, 6);
+  for (const bx of [-0.78, 0.78]) for (const by of [0.66, 1.78]) addCyl(g, 0.045, 0.045, 0.06, 12, steel, bx, by, 0.77, Math.PI / 2);
+  // mast cross bracing and hydraulic rams
+  addStrut(g, [-0.62, 1.75, 0.72], [0.62, 2.32, 0.72], 0.035, steel, 10);
+  addStrut(g, [0.62, 1.75, 0.72], [-0.62, 2.32, 0.72], 0.035, steel, 10);
+  addStrut(g, [-0.62, 1.55, 0.52], [-0.62, 2.42, 0.72], 0.032, dark, 10);
+  addStrut(g, [0.62, 1.55, 0.52], [0.62, 2.42, 0.72], 0.032, dark, 10);
+  for (const sx of [-1, 1]) {
+    addCyl(g, 0.09, 0.09, 0.95, 18, steel, sx * 0.42, 1.72, 0.72);
+    addCyl(g, 0.13, 0.13, 0.16, 18, dark, sx * 0.42, 2.2, 0.72);
+    addCyl(g, 0.13, 0.13, 0.16, 18, dark, sx * 0.42, 1.26, 0.72);
+  }
+  // hydraulic hoses and top pulley
+  addPipe(g, [-0.82, 1.5, 0.3], [-0.82, 2.32, 0.58], 0.028, steel, dark);
+  addPipe(g, [0.82, 1.5, 0.3], [0.82, 2.32, 0.58], 0.028, steel, dark);
+  addCyl(g, 0.2, 0.2, 0.1, 24, dark, 0, 2.78, 0.72, 0, 0, Math.PI / 2);
+  addBoltRing(g, 0.12, 6, steel, 0.06, 2.78, 0.72, 0.022, 0.05, 0, 0, Math.PI / 2);
+  addGear(g, 0.34, 0.12, 10, steel, -0.42, 1.22, 0.52, 0, 0, 0);
+  // overhead guard rails
+  addRailRun(g, [-0.78, -1.18, 1.92], [0.78, -1.18, 1.92], steel, 0.9, 0.62);
+  addRailRun(g, [-0.78, 0.22, 1.92], [-0.78, -1.18, 1.92], steel, 0.8, 0.62);
+  addRailRun(g, [0.78, 0.22, 1.92], [0.78, -1.18, 1.92], steel, 0.8, 0.62);
+  // service ladder, work lamp and antenna whip
+  addLadder(g, -0.87, -1.16, 0.4, 1.86, steel, 0.34, 6);
+  addCyl(g, 0.1, 0.12, 0.16, 16, dark, -0.55, 2.0, 0.38, Math.PI / 2, 0, 0);
+  const workLamp = glow(0xfff0c8, 2.0, 0x2b2a20);
+  addSphere(g, 0.08, workLamp, -0.55, 2.0, 0.47, 1, 1, 0.7, 14);
+  addStrut(g, [0.72, 2.0, -1.1], [0.72, 2.9, -1.1], 0.012, steel, 8);
+  addSphere(g, 0.04, beaconMat, 0.72, 2.92, -1.1, 1, 1, 1, 12);
 
   g.userData.anim = (dt, working, time) => {
     if (working) { drill.rotation.y += dt * 7; drill.position.y = 1.55 + Math.sin(time * 11) * 0.045; }
@@ -288,16 +432,65 @@ function buildSmelter() {
   addCyl(g, 0.26, 0.2, 0.18, 8, orange, 0.65, 3.5, -0.45);
   // smoke puffs
   const smoke = [];
-  const smokeGeo = new THREE.SphereGeometry(0.36, 7, 5);
-  for (let i = 0; i < 4; i++) {
+  const smokeGeo = new THREE.SphereGeometry(0.36, 16, 12);
+  for (let i = 0; i < 5; i++) {
     const sm = new THREE.Mesh(smokeGeo, new THREE.MeshBasicMaterial({ color: 0xdfe5e3, transparent: true, opacity: 0.0, depthWrite: false }));
     sm.position.set(-0.58, 4.1, -0.48); g.add(sm); smoke.push(sm);
   }
   addPort(g, 0, 1.05, 1.6, 1, true);
   addPort(g, 0, 1.05, -1.6, -1, false);
   // side pipe
-  addCyl(g, 0.09, 0.09, 1.6, 6, steel, 1.3, 1.8, 0, Math.PI / 2, 0, 0);
-  addCyl(g, 0.09, 0.09, 0.55, 6, steel, 1.3, 1.52, 0.55);
+  addCyl(g, 0.09, 0.09, 1.6, 20, steel, 1.3, 1.8, 0, Math.PI / 2, 0, 0);
+  addCyl(g, 0.09, 0.09, 0.55, 20, steel, 1.3, 1.52, 0.55);
+
+  // --- high-poly structural detail -----------------------------------
+  // stepped foundation and anchor bolts
+  addBox(g, 2.62, 0.14, 2.62, concrete, 0, 0.07, 0);
+  for (const sx of [-1.28, 1.28]) for (const sz of [-1.28, 1.28]) {
+    addCyl(g, 0.11, 0.13, 0.12, 16, steel, sx, 0.48, sz);
+    addBoltRing(g, 0.07, 4, dark, sx, 0.56, sz, 0.02, 0.03);
+  }
+  // riveted steel bands wrapping the furnace
+  for (const y of [0.86, 1.72, 2.14]) {
+    addBox(g, 2.42, 0.1, 2.42, steel, 0, y, 0);
+    for (const sx of [-1.16, 1.16]) for (const sz of [-0.85, -0.3, 0.3, 0.85]) {
+      addCyl(g, 0.035, 0.035, 0.06, 10, dark, sx, y, sz, 0, 0, Math.PI / 2);
+    }
+  }
+  // side heat-exchange radiator banks
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 8; i++) addBox(g, 0.12, 1.15, 0.08, steel, sx * 1.46, 1.45, -0.72 + i * 0.2);
+    addBox(g, 0.16, 0.12, 1.78, dark, sx * 1.46, 2.04, 0);
+    addBox(g, 0.16, 0.12, 1.78, dark, sx * 1.46, 0.86, 0);
+    addPipe(g, [sx * 1.46, 2.04, -0.86], [sx * 1.46, 2.04, 0.86], 0.07, dark, steel);
+    addPipe(g, [sx * 1.46, 0.86, -0.86], [sx * 1.46, 0.86, 0.86], 0.07, dark, steel);
+    addStrut(g, [sx * 1.46, 0.86, 0.86], [sx * 1.32, 1.55, 1.22], 0.06, steel, 12);
+  }
+  // furnace mouth frame, fasteners and glowing side sight ports
+  for (const bx of [-0.66, 0.66]) for (const by of [1.4, 2.04]) addCyl(g, 0.05, 0.05, 0.07, 12, steel, bx, by, 1.24, Math.PI / 2);
+  addBox(g, 1.62, 0.1, 0.12, steel, 0, 2.19, 1.2);
+  addBox(g, 1.62, 0.1, 0.12, steel, 0, 1.25, 1.2);
+  const portMat = glow(0xff9a3c, 1.8, 0x3a1604);
+  for (const sx of [-1, 1]) {
+    addCyl(g, 0.16, 0.2, 0.14, 20, dark, sx * 1.22, 1.7, 0.65, 0, 0, Math.PI / 2);
+    addCyl(g, 0.1, 0.1, 0.05, 18, portMat, sx * 1.31, 1.7, 0.65, 0, 0, Math.PI / 2);
+  }
+  // segmented chimney shell, rain cap struts and service ladder
+  for (const y of [2.95, 3.35, 3.75, 4.05]) {
+    addTorus(g, 0.5 - (y - 2.95) * 0.03, 0.035, steel, -0.58, y, -0.48, Math.PI / 2, 0, 0, 8, 32);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    addStrut(g, [-0.58 + Math.cos(a) * 0.44, 3.95, -0.48 + Math.sin(a) * 0.44], [-0.58 + Math.cos(a) * 0.58, 4.26, -0.48 + Math.sin(a) * 0.58], 0.035, dark, 8);
+  }
+  addCyl(g, 0.62, 0.16, 0.2, 28, dark, -0.58, 4.32, -0.48);
+  addLadder(g, -0.02, -0.48, 2.62, 4.05, steel, 0.26, 6);
+  // pressure gauge, roof handrail and vent shroud
+  addCyl(g, 0.16, 0.16, 0.08, 20, steel, -0.62, 0.92, 1.15, Math.PI / 2);
+  addCyl(g, 0.12, 0.12, 0.03, 20, glow(0xffe6b0, 0.7, 0x2a2a20), -0.62, 0.92, 1.2, Math.PI / 2);
+  addRailRun(g, [-1.18, 1.16, 2.66], [1.18, 1.16, 2.66], steel, 0.95, 0.5);
+  addCyl(g, 0.3, 0.3, 0.26, 24, dark, 0.65, 3.58, -0.45);
+  addTorus(g, 0.3, 0.035, steel, 0.65, 3.72, -0.45, Math.PI / 2, 0, 0, 8, 32);
 
   g.userData.anim = (dt, working, time) => {
     heatMat.emissiveIntensity = working ? 2.4 + Math.sin(time * 9) * 0.5 : 0.35;
@@ -318,6 +511,7 @@ function buildConstructor() {
   const orangeDark = M(COL.orangeDark, { roughness: 0.5, metalness: 0.35 });
   const dark = M(COL.dark, { roughness: 0.5, metalness: 0.65 });
   const steel = M(COL.steel, { roughness: 0.36, metalness: 0.8 });
+  const darker = M(COL.darker, { roughness: 0.55, metalness: 0.6 });
   const yellow = M(COL.rail, { roughness: 0.6, metalness: 0.2 });
   const screenMat = glow(0x48dcff, 1.6, 0x0b1e27);
   addBox(g, 2.8, 0.36, 2.9, dark, 0, 0.18, 0);
@@ -349,16 +543,69 @@ function buildConstructor() {
   // anvil
   addBox(g, 1.05, 0.28, 0.95, steel, 0, 0.5, 0.15);
   addBox(g, 0.8, 0.2, 0.74, orangeDark, 0, 0.7, 0.15);
-  // gears on the front
-  const gearGeo = new THREE.TorusGeometry(0.34, 0.11, 5, 8);
-  const gearA = new THREE.Mesh(gearGeo, steel); gearA.position.set(-0.62, 1.15, 1.23); gearA.castShadow = true; g.add(gearA);
-  const gearB = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.09, 5, 8), orange); gearB.position.set(0.62, 1.15, 1.23); gearB.castShadow = true; g.add(gearB);
-  addCyl(g, 0.11, 0.11, 0.12, 8, dark, -0.62, 1.15, 1.24, Math.PI / 2, 0, 0);
-  addCyl(g, 0.08, 0.08, 0.12, 8, dark, 0.62, 1.15, 1.24, Math.PI / 2, 0, 0);
+  // toothed gears on the front (extruded bevelled profiles)
+  const gearA = addGear(g, 0.4, 0.14, 12, steel, -0.62, 1.15, 1.27);
+  const gearB = addGear(g, 0.28, 0.12, 9, orange, 0.62, 1.15, 1.27);
+  addCyl(g, 0.11, 0.11, 0.12, 16, dark, -0.62, 1.15, 1.32, Math.PI / 2, 0, 0);
+  addCyl(g, 0.08, 0.08, 0.12, 16, dark, 0.62, 1.15, 1.32, Math.PI / 2, 0, 0);
+  addBoltRing(g, 0.08, 4, dark, -0.62, 1.15, 1.39, 0.022, 0.04, Math.PI / 2);
   // front sill
   addBox(g, 2.2, 0.18, 0.16, yellow, 0, 0.36, 1.3);
   addPort(g, 0, 1.05, 1.62, 1, true);
   addPort(g, 0, 1.05, -1.62, -1, false);
+
+  // --- high-poly structural detail -----------------------------------
+  // footing pads, anchor bolts and under-frame cross braces
+  for (const sx of [-1.2, 1.2]) for (const sz of [-1.25, 1.25]) {
+    addCyl(g, 0.24, 0.3, 0.18, 20, steel, sx, 0.09, sz);
+    addBoltRing(g, 0.16, 6, dark, sx, 0.19, sz, 0.03, 0.04);
+  }
+  addStrut(g, [-1.08, 0.36, -1.15], [1.08, 0.36, 1.15], 0.05, dark, 10);
+  addStrut(g, [1.08, 0.36, -1.15], [-1.08, 0.36, 1.15], 0.05, dark, 10);
+  // gusset blocks at pillar feet
+  for (const sx of [-1.08, 1.08]) for (const sz of [-1.15, 1.15]) {
+    addBox(g, 0.34, 0.34, 0.34, dark, sx, 0.5, sz);
+    addBoltRing(g, 0.16, 4, steel, sx, 0.69, sz, 0.024, 0.04);
+  }
+  // overhead gantry I-beam flanges
+  for (const sz of [-1.34, 1.34]) addBox(g, 2.72, 0.1, 0.12, steel, 0, 2.78, sz);
+  for (const sx of [-1.36, 1.36]) addBox(g, 0.12, 0.1, 2.92, steel, sx, 2.78, 0);
+  // diagonal roof truss braces
+  for (const sx of [-1.15, 1.15]) {
+    addStrut(g, [sx, 2.46, -1.1], [sx, 2.86, 1.1], 0.035, steel, 10);
+    addStrut(g, [sx, 2.86, -1.1], [sx, 2.46, 1.1], 0.035, steel, 10);
+  }
+  // press guide rods and hydraulic feed lines
+  for (const sx of [-0.3, 0.3]) {
+    addCyl(g, 0.055, 0.055, 1.35, 24, steel, sx, 1.55, 0.38);
+    addCyl(g, 0.09, 0.09, 0.14, 20, dark, sx, 2.25, 0.38);
+    addCyl(g, 0.09, 0.09, 0.14, 20, dark, sx, 0.85, 0.38);
+  }
+  addPipe(g, [0.6, 2.66, 0.3], [0.4, 1.98, 0.15], 0.03, steel, dark);
+  addPipe(g, [-0.6, 2.66, 0.3], [-0.4, 1.98, 0.15], 0.03, steel, dark);
+  addBoltRing(g, 0.3, 8, steel, 0, 2.28, 0.15, 0.04, 0.05);
+  // motor housing and cooling fan on rear wall
+  addBox(g, 0.95, 0.85, 0.26, dark, 0, 1.35, -1.24);
+  for (let i = 0; i < 6; i++) addBox(g, 0.08, 0.7, 0.12, steel, -0.36 + i * 0.145, 1.35, -1.39);
+  addTorus(g, 0.24, 0.05, steel, 0, 1.35, -1.4, 0, 0, 0, 10, 32);
+  addCyl(g, 0.2, 0.2, 0.06, 24, darker, 0, 1.35, -1.4, Math.PI / 2, 0, 0);
+  // control console buttons, lever and cable conduit
+  for (let i = 0; i < 4; i++) {
+    const glowBtn = i === 0 ? glow(0x6dff92, 1.6, 0x0d1f12) : steel;
+    addCyl(g, 0.045, 0.045, 0.05, 12, glowBtn, 1.35, 1.33 + (i > 1 ? 0.1 : 0), -0.4 + (i % 2) * 0.16 + (i > 1 ? 0.08 : 0), 0, 0, Math.PI / 2);
+  }
+  addStrut(g, [1.34, 1.16, 0.12], [1.55, 1.02, 0.16], 0.025, steel, 10);
+  addSphere(g, 0.07, dark, 1.57, 1.0, 0.16, 1, 1, 1, 16);
+  addPipe(g, [1.16, 2.2, -1.2], [1.16, 2.2, -0.15], 0.035, dark, steel);
+  // top railings, ladder and work lights
+  addRailRun(g, [-1.35, -1.4, 2.9], [-1.35, 1.4, 2.9], steel, 1.0, 0.55);
+  addRailRun(g, [1.35, -1.4, 2.9], [1.35, 1.4, 2.9], steel, 1.0, 0.55);
+  addLadder(g, 1.34, 0.55, 0.4, 2.5, steel, 0.34, 7);
+  const lampMat = glow(0xfff1cf, 2.0, 0x2b2a20);
+  for (const sx of [-0.85, 0.85]) {
+    addCyl(g, 0.12, 0.16, 0.14, 20, dark, sx, 2.44, 0.75, 0.35, 0, 0);
+    addSphere(g, 0.1, lampMat, sx, 2.39, 0.81, 1, 0.7, 1, 16);
+  }
 
   g.userData.anim = (dt, working, time) => {
     if (working) {
@@ -441,6 +688,77 @@ function buildAssembler() {
   addPort(g, 0, 1.1, 1.86, 1, true);
   addHazardStripe(g, 1.5, 0.12, 0, 0.45, 1.68);
 
+  // --- high-poly structural detail -----------------------------------
+  // anchor footings and bolted base plates
+  for (const sx of [-1.6, 1.6]) for (const sz of [-1.44, 1.44]) {
+    addCyl(g, 0.26, 0.32, 0.18, 20, steel, sx, 0.09, sz);
+    addBoltRing(g, 0.17, 6, dark, sx, 0.19, sz, 0.03, 0.04);
+  }
+  // platform underframe cross members
+  for (const z of [-1.0, 0, 1.0]) addBox(g, 3.5, 0.12, 0.18, dark, 0, 0.3, z);
+  for (const x of [-1.15, 0, 1.15]) addBox(g, 0.18, 0.12, 3.3, dark, x, 0.3, 0);
+  // cabinet panel ribs, louvers and grab handles
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 5; i++) addBox(g, 0.06, 1.3, 0.09, orangeDark, sx * 1.83, 1.22, -0.9 + i * 0.45);
+    for (let i = 0; i < 5; i++) addBox(g, 0.05, 0.06, 0.78, steel, sx * 1.86, 0.86 + i * 0.1, 0.4);
+    addStrut(g, [sx * 1.9, 1.55, -1.18], [sx * 1.9, 1.55, -0.92], 0.025, steel, 8);
+    addStrut(g, [sx * 1.9, 1.55, -0.92], [sx * 1.83, 1.55, -0.92], 0.02, steel, 8);
+    // side light bars with end caps
+    addCyl(g, 0.035, 0.035, 0.16, 14, steel, sx * 1.9, 1.6, -0.86, 0, 0, 0);
+    addCyl(g, 0.035, 0.035, 0.16, 14, steel, sx * 1.9, 1.6, 0.9, 0, 0, 0);
+  }
+  // truss bracing under the gantry
+  for (const sx of [-1.72, 1.72]) {
+    addStrut(g, [sx, 1.85, -1.3], [sx, 2.68, 1.3], 0.035, steel, 10);
+    addStrut(g, [sx, 2.68, -1.3], [sx, 1.85, 1.3], 0.035, steel, 10);
+  }
+  // gantry crane rails, trolley and hoist
+  for (const sx of [-1.3, 1.3]) addBox(g, 0.1, 0.1, 2.9, steel, sx, 2.5, 0);
+  addBox(g, 2.8, 0.16, 0.22, dark, 0, 2.42, -0.62);
+  addBox(g, 0.5, 0.3, 0.44, orangeDark, 0.35, 2.32, -0.62);
+  addCyl(g, 0.1, 0.1, 0.12, 20, steel, 0.35, 2.12, -0.62, 0, 0, Math.PI / 2);
+  addStrut(g, [0.35, 2.12, -0.62], [0.35, 1.8, -0.62], 0.018, steel, 8);
+  addSphere(g, 0.07, steel, 0.35, 1.76, -0.62, 1, 1, 1, 14);
+  // toothed carousel ring under the assembly table
+  addGear(g, 1.16, 0.1, 28, steel, 0, 0.53, 0.12, Math.PI / 2, 0, 0);
+  addCyl(g, 1.04, 1.04, 0.08, 32, dark, 0, 0.58, 0.12);
+  // core turbine fins and flange bolts
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    addBox(core, 0.08, 0.28, 0.2, steel, Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5, a);
+  }
+  addBoltRing(core, 0.34, 8, steel, 0, 0.2, 0, 0.035, 0.05);
+  addTorus(core, 0.36, 0.045, orangeDark, 0, -0.17, 0, Math.PI / 2, 0, 0, 8, 32);
+  // extra articulation and cabling on both robot arms
+  for (const arm of [armL, armR]) {
+    addBoltRing(arm.base, 0.2, 6, dark, 0, 0.12, 0, 0.03, 0.04);
+    addCyl(arm.base, 0.14, 0.14, 0.12, 20, dark, 0, 0.25, 0);
+    addStrut(arm.base, [0.16, -0.05, 0], [0.16, -0.6, 0.3], 0.03, steel, 10);
+    addSphere(arm.fore, 0.14, steel, 0, 0, 0.02, 1, 1, 1, 16);
+    addCyl(arm.fore, 0.06, 0.06, 0.95, 20, dark, 0, 0, 0.42, Math.PI / 2, 0, 0);
+    addBox(arm.fore, 0.1, 0.24, 0.12, orangeDark, -0.18, -0.16, 0.96);
+    addBox(arm.fore, 0.1, 0.24, 0.12, orangeDark, 0, -0.16, 0.96);
+    addBox(arm.fore, 0.1, 0.24, 0.12, orangeDark, 0.18, -0.16, 0.96);
+  }
+  // rear service panel with gauges and feed pipes
+  addBox(g, 1.6, 0.8, 0.14, dark, -0.35, 1.35, -1.68);
+  const gaugeMat = glow(0x62dcff, 1.6, 0x0b1e27);
+  for (let i = 0; i < 3; i++) {
+    addCyl(g, 0.14, 0.14, 0.06, 20, steel, -0.85 + i * 0.45, 1.48, -1.76, Math.PI / 2);
+    addCyl(g, 0.1, 0.1, 0.03, 20, i === 1 ? glow(0x6dff92, 1.6, 0x0d1f12) : gaugeMat, -0.85 + i * 0.45, 1.48, -1.8, Math.PI / 2);
+  }
+  addPipe(g, [1.05, 1.55, -1.64], [1.45, 2.5, -1.25], 0.045, dark, steel);
+  addPipe(g, [-1.05, 1.55, -1.64], [-1.45, 2.5, -1.25], 0.045, dark, steel);
+  // top railings, access ladder and work lamps
+  addRailRun(g, [-1.7, -1.5, 3.0], [-1.7, 1.5, 3.0], steel, 1.0, 0.55);
+  addRailRun(g, [1.7, -1.5, 3.0], [1.7, 1.5, 3.0], steel, 1.0, 0.55);
+  addLadder(g, -1.86, 1.18, 0.4, 2.0, steel, 0.32, 7);
+  const workMat = glow(0xfff1d0, 1.9, 0x2e2b20);
+  for (const sx of [-0.95, 0.95]) {
+    addCyl(g, 0.11, 0.14, 0.16, 20, dark, sx, 2.5, 1.4, 0.5, 0, 0);
+    addSphere(g, 0.085, workMat, sx, 2.44, 1.46, 1, 0.7, 1, 16);
+  }
+
   g.userData.anim = (dt, working, time) => {
     if (working) {
       core.rotation.y += dt * 2.2;
@@ -468,6 +786,7 @@ function buildStorage() {
   const steel = M(COL.steel, { roughness: 0.38, metalness: 0.78 });
   const crate = M(0x46525e, { roughness: 0.62, metalness: 0.35 });
   const crateDark = M(0x333c45, { roughness: 0.7, metalness: 0.3 });
+  const light = M(COL.light, { roughness: 0.45, metalness: 0.4 });
   addBox(g, 2.55, 0.32, 2.55, dark, 0, 0.16, 0);
   addBox(g, 2.15, 1.65, 2.15, crate, 0, 1.15, 0);
   // corrugation ribs
@@ -489,6 +808,46 @@ function buildStorage() {
   addPort(g, 0, 1.15, 1.34, 1, true);
   addPort(g, 0, 1.15, -1.34, -1, false);
 
+  // --- high-poly structural detail -----------------------------------
+  // corner foot pads, fork pockets and bolts
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    addCyl(g, 0.22, 0.28, 0.16, 20, steel, sx * 1.06, 0.08, sz * 1.06);
+    addBox(g, 0.3, 0.28, 0.3, dark, sx * 1.1, 0.55, sz * 1.1);
+    addBox(g, 0.32, 0.08, 0.32, orange, sx * 1.1, 2.16, sz * 1.1);
+  }
+  for (const sx of [-0.62, 0.62]) {
+    addBox(g, 0.62, 0.2, 0.16, dark, sx, 0.14, 1.3);
+    addBox(g, 0.62, 0.2, 0.16, dark, sx, 0.14, -1.3);
+  }
+  // corrugated ribs on all four sides
+  for (let i = -2; i <= 2; i++) {
+    addBox(g, 0.12, 1.6, 0.08, crateDark, i * 0.38, 1.15, -1.09);
+    addBox(g, 0.08, 1.6, 0.12, crateDark, -1.09, 1.15, i * 0.38);
+  }
+  // door lock rods, hinges and placard
+  for (const sx of [-0.72, 0.72]) {
+    addCyl(g, 0.035, 0.035, 1.35, 16, steel, sx, 1.2, 1.17);
+    addStrut(g, [sx, 1.1, 1.17], [sx + (sx > 0 ? -0.14 : 0.14), 1.1, 1.24], 0.028, steel, 8);
+  }
+  for (const sy of [0.62, 1.78]) for (const sx of [-1.06, 1.06]) {
+    addBox(g, 0.1, 0.24, 0.14, steel, sx, sy, 1.1);
+  }
+  addBox(g, 0.55, 0.34, 0.05, light, -0.55, 1.88, 1.14);
+  for (let i = 0; i < 3; i++) addBox(g, 0.38, 0.035, 0.03, dark, -0.55, 1.96 - i * 0.08, 1.18);
+  // side vent, conduit and telemetry box
+  addVent(g, 0.8, 0.5, 0, 1.88, -1.14, dark, crateDark, 6);
+  addPipe(g, [1.16, 1.78, 0.3], [1.38, 1.25, 0.3], 0.045, steel, dark);
+  addBox(g, 0.32, 0.44, 0.18, dark, 1.14, 1.86, 0.5);
+  addCyl(g, 0.06, 0.06, 0.06, 16, led, 1.14, 1.92, 0.6, Math.PI / 2);
+  // roof ribs, lifting lugs, relief valve and ladder
+  for (let i = -2; i <= 2; i++) addBox(g, 0.12, 0.1, 1.72, crateDark, i * 0.36, 2.48, 0);
+  for (const sx of [-0.85, 0.85]) for (const sz of [-0.6, 0.6]) {
+    addTorus(g, 0.12, 0.035, steel, sx, 2.58, sz, Math.PI / 2, 0, 0, 8, 24);
+  }
+  addCyl(g, 0.1, 0.12, 0.24, 20, steel, 0, 2.62, 0);
+  addCyl(g, 0.16, 0.16, 0.08, 20, dark, 0, 2.76, 0);
+  addLadder(g, 0.62, -1.16, 0.36, 1.98, steel, 0.32, 6);
+
   g.userData.anim = (dt, working, time) => { led.emissiveIntensity = 1.2 + Math.sin(time * 2.4) * 0.6; };
   return g;
 }
@@ -499,21 +858,68 @@ function buildPole() {
   const steel = M(COL.steel, { roughness: 0.38, metalness: 0.78 });
   const orange = M(COL.orange, { roughness: 0.44, metalness: 0.35 });
   const concrete = M(COL.concrete, { roughness: 0.9, metalness: 0.05 });
-  addCyl(g, 0.5, 0.62, 0.34, 8, concrete, 0, 0.17, 0);
-  addBox(g, 0.86, 0.1, 0.86, dark, 0, 0.39, 0);
-  addCyl(g, 0.085, 0.13, 4.8, 8, steel, 0, 2.75, 0);
-  addTorus(g, 0.14, 0.055, orange, 0, 1.2, 0, Math.PI / 2, 0, 0, 6, 12);
-  addTorus(g, 0.12, 0.05, orange, 0, 2.3, 0, Math.PI / 2, 0, 0, 6, 12);
-  addTorus(g, 0.105, 0.045, orange, 0, 3.3, 0, Math.PI / 2, 0, 0, 6, 12);
-  addBox(g, 1.75, 0.14, 0.16, dark, 0, 5.05, 0);
-  addBox(g, 1.2, 0.12, 0.14, steel, 0, 4.6, 0);
+  const porcelain = M(0xe4e9ed, { roughness: 0.28, metalness: 0.05, smooth: true, envMapIntensity: 1.2 });
   const glowMat = glow(0x62dcff, 2.2, 0x0c1a22);
-  for (const sx of [-0.7, 0, 0.7]) {
-    addCyl(g, 0.075, 0.09, 0.28, 6, glowMat, sx, 5.24, 0);
-    addSphere(g, 0.095, glowMat, sx, 5.43, 0, 1, 1, 1, 8);
+
+  // concrete footing with chamfered cap and anchor bolts
+  addCyl(g, 0.52, 0.62, 0.28, 28, concrete, 0, 0.14, 0);
+  addCyl(g, 0.42, 0.48, 0.12, 28, concrete, 0, 0.34, 0);
+  addBox(g, 0.78, 0.08, 0.78, dark, 0, 0.42, 0);
+  addBoltRing(g, 0.32, 8, steel, 0, 0.48, 0, 0.04, 0.05);
+
+  // tapered steel mast with welded collars and base gussets
+  addCyl(g, 0.075, 0.13, 4.95, 28, steel, 0, 2.88, 0);
+  for (const y of [0.95, 1.7, 2.55, 3.4, 4.2]) {
+    addTorus(g, 0.14 - (y - 0.95) * 0.012, 0.04, (y === 1.7 || y === 3.4) ? orange : dark, 0, y, 0, Math.PI / 2, 0, 0, 8, 36);
   }
-  addBox(g, 0.38, 0.42, 0.26, dark, 0, 2.0, 0.16);
-  addBox(g, 0.22, 0.16, 0.06, glowMat, 0, 2.06, 0.3);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    addStrut(g, [Math.cos(a) * 0.3, 0.46, Math.sin(a) * 0.3], [Math.cos(a) * 0.09, 0.98, Math.sin(a) * 0.09], 0.028, dark, 8);
+  }
+  // climbing pegs alternating sides
+  for (let i = 0; i < 13; i++) {
+    const y = 0.72 + i * 0.3, side = i % 2 ? 1 : -1;
+    addStrut(g, [side * 0.07, y, 0], [side * 0.28, y, 0], 0.018, steel, 8);
+    addSphere(g, 0.03, steel, side * 0.29, y, 0, 1, 1, 1, 12);
+  }
+
+  // lower crossarm with tension braces and ceramic insulators
+  addBox(g, 1.9, 0.13, 0.16, dark, 0, 4.86, 0);
+  addStrut(g, [-0.86, 4.79, 0], [0, 4.42, 0], 0.035, steel, 10);
+  addStrut(g, [0.86, 4.79, 0], [0, 4.42, 0], 0.035, steel, 10);
+  addStrut(g, [-0.62, 4.82, 0.05], [0.62, 4.82, -0.05], 0.028, orange, 10);
+  for (const sx of [-0.72, 0, 0.72]) {
+    addCyl(g, 0.035, 0.035, 0.3, 16, steel, sx, 5.04, 0);
+    for (let k = 0; k < 4; k++) {
+      addCyl(g, 0.115 - k * 0.012, 0.125 - k * 0.012, 0.05, 24, porcelain, sx, 4.96 + k * 0.075, 0);
+    }
+    addCyl(g, 0.05, 0.05, 0.12, 16, steel, sx, 5.22, 0);
+  }
+  // upper crossarm with braced struts, lamp pods and lightning rod
+  addBox(g, 1.32, 0.11, 0.14, steel, 0, 5.56, 0);
+  addStrut(g, [-0.58, 5.52, 0], [0, 5.26, 0], 0.028, steel, 10);
+  addStrut(g, [0.58, 5.52, 0], [0, 5.26, 0], 0.028, steel, 10);
+  for (const sx of [-0.52, 0.52]) {
+    addCyl(g, 0.14, 0.1, 0.2, 20, dark, sx, 5.62, 0);
+    addTorus(g, 0.15, 0.03, steel, sx, 5.53, 0, Math.PI / 2, 0, 0, 8, 32);
+    addSphere(g, 0.16, glowMat, sx, 5.76, 0, 1, 0.78, 1, 18);
+    addCyl(g, 0.04, 0.06, 0.28, 16, dark, sx, 5.44, 0);
+  }
+  addCyl(g, 0.028, 0.04, 0.8, 16, steel, 0, 6.12, 0);
+  addSphere(g, 0.065, glowMat, 0, 6.54, 0, 1, 1, 1, 16);
+
+  // junction box, conduit runs, meters and warning placard
+  addBox(g, 0.42, 0.56, 0.32, dark, 0, 1.96, 0.16);
+  addBox(g, 0.32, 0.44, 0.04, steel, 0, 1.96, 0.33);
+  addBoltRing(g, 0.17, 4, steel, 0, 1.86, 0.34, 0.025, 0.03, Math.PI / 2);
+  addBox(g, 0.26, 0.18, 0.05, glowMat, 0, 2.12, 0.35);
+  for (let i = 0; i < 3; i++) addCyl(g, 0.038, 0.038, 0.06, 14, steel, -0.1 + i * 0.1, 1.82, 0.36, Math.PI / 2);
+  addPipe(g, [0.16, 2.2, 0.26], [0.11, 2.86, 0.12], 0.032, steel, dark);
+  addPipe(g, [-0.16, 2.2, 0.26], [-0.11, 1.5, 0.2], 0.032, dark, steel);
+  addBox(g, 0.32, 0.36, 0.04, orange, 0, 2.48, 0.17);
+  addBox(g, 0.2, 0.06, 0.028, dark, 0, 2.5, 0.19);
+  addBox(g, 0.12, 0.06, 0.028, dark, 0, 2.4, 0.19);
+
   g.userData.anim = (dt, working, time) => { glowMat.emissiveIntensity = 1.8 + Math.sin(time * 3) * 0.6; };
   return g;
 }
@@ -599,8 +1005,9 @@ export function buildHub() {
   const glassMat = glow(0x4cdcff, 0.9, 0x08222f);
 
   // landing platform
-  addCyl(g, 5.0, 5.15, 0.24, 10, concreteDark, 0, 0.05, 0);
-  addCyl(g, 4.6, 4.7, 0.36, 10, concrete, 0, 0.3, 0);
+  addCyl(g, 5.0, 5.15, 0.24, 48, concreteDark, 0, 0.05, 0);
+  addCyl(g, 4.6, 4.7, 0.36, 48, concrete, 0, 0.3, 0);
+  addCyl(g, 4.82, 4.86, 0.06, 48, concreteDark, 0, 0.46, 0);
   addTorus(g, 4.42, 0.07, orange, 0, 0.5, 0, Math.PI / 2, 0, 0, 6, 48);
   addTorus(g, 3.6, 0.035, yellow, 0, 0.5, 0, Math.PI / 2, 0, 0, 6, 48);
   for (let i = 0; i < 12; i++) {
@@ -657,9 +1064,15 @@ export function buildHub() {
   addBox(g, 0.75, 0.08, 0.08, steel, -2.15, 6.65, -2.2);
   const mastBeaconMat = glow(0xff5a36, 2.4, 0x2a0804);
   addSphere(g, 0.16, mastBeaconMat, -2.15, 7.3, -2.2, 1, 1, 1, 10);
-  // dish
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.38), steel);
-  dish.position.set(-1.85, 5.55, -1.95); dish.rotation.set(1.05, 0.5, -0.4); dish.castShadow = true; g.add(dish);
+  // dish with mount, feed struts and receiver horn
+  addStrut(g, [-2.02, 5.26, -2.1], [-1.85, 5.55, -1.95], 0.06, dark, 12);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.72, 36, 22, 0, Math.PI * 2, 0, Math.PI * 0.38), steel);
+  dish.position.set(-1.85, 5.55, -1.95); dish.rotation.set(1.05, 0.5, -0.4); dish.castShadow = true; dish.receiveShadow = true; g.add(dish);
+  addSphere(g, 0.09, dark, -2.02, 5.86, -1.64, 1, 1, 1, 16);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    addStrut(g, [-1.85 + Math.cos(a) * 0.36, 5.55 + Math.sin(a) * 0.36, -1.95 + 0.08], [-2.02, 5.86, -1.64], 0.018, steel, 8);
+  }
   // roof mast and beacon on capsule
   addCyl(g, 0.05, 0.07, 1.9, 6, dark, 0.25, 7.05, 0.1);
   const topBeaconMat = glow(0xff7a2a, 2.6, 0x2a1004);
@@ -673,13 +1086,121 @@ export function buildHub() {
   addPort(g, 0, 1.38, 4.15, 1, true);
   addHazardStripe(g, 1.25, 0.16, 0, 1.55, 4.32);
 
+  // --- high-poly structural detail -----------------------------------
+  // radial paving seams and a bolted perimeter flange on the platform
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    addBox(g, 0.035, 0.02, 1.72, concreteDark, Math.sin(a) * 3.48, 0.492, Math.cos(a) * 3.48, a);
+  }
+  addBoltRing(g, 4.36, 36, steel, 0, 0.5, 0, 0.055, 0.045);
+  addTorus(g, 3.0, 0.035, concreteDark, 0, 0.492, 0, Math.PI / 2, 0, 0, 8, 96);
+  // perimeter safety rail with an opening toward the cargo dock (+z)
+  {
+    const railN = 22, gapHalf = 0.34;
+    const pts = [];
+    for (let i = 0; i <= railN; i++) {
+      const a = gapHalf + (i / railN) * (Math.PI * 2 - gapHalf * 2);
+      const x = Math.sin(a) * 4.55, z = Math.cos(a) * 4.55;
+      pts.push([x, z]);
+      addStrut(g, [x, 0.5, z], [x, 1.05, z], 0.028, steel, 8);
+      if (i > 0) {
+        const p = pts[i - 1];
+        addStrut(g, [p[0], 1.05, p[1]], [x, 1.05, z], 0.032, steel, 10);
+        addStrut(g, [p[0], 0.8, p[1]], [x, 0.8, z], 0.02, steel, 8);
+      }
+    }
+  }
+  // pedestal buttress ribs and service pipes
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    addStrut(g, [Math.sin(a) * 2.52, 0.56, Math.cos(a) * 2.52], [Math.sin(a) * 2.32, 1.22, Math.cos(a) * 2.32], 0.06, dark, 10);
+  }
+  addTorus(g, 2.42, 0.06, steel, 0, 0.92, 0, Math.PI / 2, 0, 0, 8, 72);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    addCyl(g, 0.085, 0.085, 1.4, 18, steel, Math.sin(a) * 2.0, 1.0, Math.cos(a) * 2.0, 0, 0, 0.35 * Math.cos(a));
+  }
+  // hull panel seams, rivet bands and equipment bays
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    addBox(g, 0.07, 3.15, 0.09, orangeDark, Math.sin(a) * 1.52, 3.28, Math.cos(a) * 1.52, a, 0, 0);
+  }
+  for (const [y, r] of [[2.62, 1.6], [3.42, 1.49], [4.3, 1.4]]) {
+    addTorus(g, r, 0.04, steel, 0, y, 0, Math.PI / 2, 0, 0, 8, 64);
+  }
+  for (const a of [1.42, -1.42]) {
+    const rx = Math.sin(a) * 1.53, rz = Math.cos(a) * 1.53;
+    addBox(g, 0.78, 0.95, 0.14, dark, rx, 3.3, rz, a);
+    addBox(g, 0.6, 0.72, 0.06, orangeDark, rx * 1.05, 3.3, rz * 1.05, a);
+    addBoltRing(g, 0.34, 4, steel, rx * 1.08, 3.3, rz * 1.08, 0.035, 0.05, Math.PI / 2, a, 0);
+  }
+  // RCS thruster pods on the cardinal faces of the hull
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const px = Math.sin(a) * 1.66, pz = Math.cos(a) * 1.66;
+    addBox(g, 0.46, 0.42, 0.34, dark, px, 2.42, pz, a);
+    addCyl(g, 0.13, 0.2, 0.22, 20, steel, px * 1.14, 2.3, pz * 1.14, 0, 0, 0);
+    addCyl(g, 0.09, 0.16, 0.06, 20, glow(0x7fe2ff, 1.4, 0x0a1a22), px * 1.19, 2.18, pz * 1.19);
+  }
+  // command capsule docking ring, RCS blocks and sensor domes
+  addTorus(g, 0.48, 0.1, steel, 0, 6.36, 0, Math.PI / 2, 0, 0, 12, 56);
+  addTorus(g, 0.7, 0.05, orange, 0, 6.06, 0, Math.PI / 2, 0, 0, 8, 56);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const px = Math.sin(a) * 1.25, pz = Math.cos(a) * 1.25;
+    addBox(g, 0.3, 0.26, 0.26, dark, px, 5.02, pz, a);
+    addCyl(g, 0.06, 0.11, 0.16, 16, steel, px * 1.14, 5.02, pz * 1.14, 0, 0, 0.6 * Math.sin(a));
+  }
+  addSphere(g, 0.22, steel, 0.72, 4.88, 0.62, 1, 0.7, 1, 20);
+  addSphere(g, 0.18, glassMat, 0.72, 4.88, 0.78, 1, 0.7, 0.5, 18);
+  // hydraulic landing leg detail
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    addSphere(g, 0.22, dark, sx * 1.25, 1.65, sz * 1.25, 1, 1, 1, 20);
+    addStrut(g, [sx * 1.25, 1.82, sz * 1.25], [sx * 2.85, 0.74, sz * 2.85], 0.06, steel, 12);
+    addBoltRing(g, 0.31, 8, steel, sx * 2.85, 0.69, sz * 2.85, 0.04, 0.05);
+    addBox(g, 0.62, 0.07, 0.24, yellow, sx * 2.65, 0.66, sz * 2.65, Math.atan2(sx, sz));
+  }
+  // cargo container ribs, second stack crate and tie-downs
+  for (let i = 0; i < 5; i++) {
+    addBox(g, 1.18, 0.08, 0.07, orangeDark, 2.65, 0.72 + i * 0.2, 1.08, 0.55);
+  }
+  addBox(g, 0.92, 0.58, 1.15, orangeDark, 2.62, 1.94, 0.34, 0.55);
+  addBox(g, 0.96, 0.1, 1.19, steel, 2.62, 2.22, 0.34, 0.55);
+  addBox(g, 1.0, 0.2, 1.3, dark, -2.6, 0.56, -0.2, -0.45);
+  addBox(g, 0.98, 0.14, 1.28, yellow, -2.6, 1.35, -0.2, -0.45);
+  // antenna mast lattice and cross elements
+  for (const y of [5.4, 6.2, 6.9]) {
+    const w = y < 6 ? 0.42 : 0.3;
+    addStrut(g, [-2.15 - w, y, -2.2], [-2.15 + w, y, -2.2], 0.03, steel, 10);
+    addStrut(g, [-2.15, y, -2.2 - w], [-2.15, y, -2.2 + w], 0.03, steel, 10);
+  }
+  addStrut(g, [-2.56, 5.4, -2.2], [-2.15, 6.2, -2.2], 0.022, steel, 8);
+  addStrut(g, [-1.74, 5.4, -2.2], [-2.15, 6.2, -2.2], 0.022, steel, 8);
+  addStrut(g, [-2.42, 6.2, -2.2], [-2.15, 6.9, -2.2], 0.022, steel, 8);
+  addStrut(g, [-1.88, 6.2, -2.2], [-2.15, 6.9, -2.2], 0.022, steel, 8);
+  addSphere(g, 0.1, steel, -2.15, 6.0, -2.2, 1, 1, 1, 16);
+  // dock roller bed, control pedestal and overhead canopy
+  for (let i = 0; i < 7; i++) addCyl(g, 0.11, 0.11, 1.3, 20, steel, 0, 1.56, 3.22 + i * 0.19, 0, 0, Math.PI / 2);
+  for (const sx of [-1.06, 1.06]) addBox(g, 0.1, 0.34, 1.5, dark, sx, 1.58, 3.76);
+  addBox(g, 0.42, 1.15, 0.36, dark, 1.5, 0.78, 3.9, -0.35);
+  addBox(g, 0.3, 0.26, 0.05, glow(0x62dcff, 1.5, 0x0b1e27), 1.58, 1.08, 4.06, -0.35);
+  addBoltRing(g, 0.15, 4, steel, 1.5, 1.3, 3.86, 0.025, 0.04);
+  for (const sx of [-1.04, 1.04]) {
+    addStrut(g, [sx, 1.5, 4.18], [sx, 2.15, 4.18], 0.045, steel, 10);
+    addStrut(g, [sx, 2.15, 4.18], [sx * 0.85, 2.28, 3.2], 0.045, steel, 10);
+  }
+  addBox(g, 2.25, 0.09, 1.15, orangeDark, 0, 2.3, 3.72);
+  addBox(g, 2.3, 0.05, 1.2, steel, 0, 2.36, 3.72);
+  const dockLamp = glow(0xffb060, 2.0, 0x2a1304);
+  addBox(g, 0.55, 0.05, 0.2, dockLamp, 0, 2.25, 3.55);
+
   // holographic rings + orbital beam
   const holoMat = new THREE.MeshBasicMaterial({ color: 0xff9a45, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const holo1 = new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.028, 5, 64), holoMat);
+  const holo1 = new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.028, 10, 128), holoMat);
   holo1.rotation.x = Math.PI / 2; holo1.position.y = 4.45; g.add(holo1);
-  const holo2 = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.02, 5, 64, Math.PI * 0.72), holoMat.clone());
+  const holo2 = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.02, 10, 128, Math.PI * 0.72), holoMat.clone());
   holo2.rotation.x = Math.PI / 2; holo2.position.y = 4.7; g.add(holo2);
-  const holo3 = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.018, 5, 48, Math.PI * 0.5), holoMat.clone());
+  const holo3 = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.018, 10, 96, Math.PI * 0.5), holoMat.clone());
   holo3.rotation.x = Math.PI / 2; holo3.position.y = 4.2; g.add(holo3);
 
   const beamMat = new THREE.ShaderMaterial({
@@ -694,13 +1215,13 @@ export function buildHub() {
         gl_FragColor = vec4(uColor * (0.8 + edge * 0.5), fade * bands * 0.72 * uStrength);
       }`,
   });
-  const beamGeo = new THREE.CylinderGeometry(0.11, 0.11, 110, 12, 1, true);
+  const beamGeo = new THREE.CylinderGeometry(0.11, 0.11, 110, 32, 1, true);
   const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0.25, 5.2 + 55, 0.1); g.add(beam);
   const beamOuterMat = beamMat.clone(); beamOuterMat.uniforms.uColor.value = new THREE.Color(0xff7a2a); beamOuterMat.uniforms.uStrength.value = 0.35;
-  const beamOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 110, 16, 1, true), beamOuterMat);
+  const beamOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 110, 40, 1, true), beamOuterMat);
   beamOuter.position.copy(beam.position); g.add(beamOuter);
   const beamGlowMat = new THREE.MeshBasicMaterial({ color: 0xff8f3a, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false });
-  const beamGlow = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.7, 18, 16, 1, true), beamGlowMat);
+  const beamGlow = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.7, 18, 40, 1, true), beamGlowMat);
   beamGlow.position.set(0.25, 5.2 + 9, 0.1); g.add(beamGlow);
 
   // world-space label
@@ -865,25 +1386,86 @@ const legMat = new THREE.MeshStandardMaterial({
   roughness: 1.0, metalness: 0.72, normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 1.2,
 });
 
+function makeSkirtGeometry(curve, offset, y0, y1, segments) {
+  const pos = [], nrm = [], uv = [], idx = [];
+  const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), p = new THREE.Vector3(), t = new THREE.Vector3();
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments;
+    curve.getPointAt(u, p); curve.getTangentAt(u, t);
+    side.crossVectors(t, up);
+    if (side.lengthSq() < 1e-5) side.set(1, 0, 0); else side.normalize();
+    const cx = p.x + side.x * offset, cz = p.z + side.z * offset;
+    pos.push(cx, p.y + y0, cz, cx, p.y + y1, cz);
+    const nx = side.x * Math.sign(offset), nz = side.z * Math.sign(offset);
+    nrm.push(nx, 0, nz, nx, 0, nz);
+    uv.push(u * 8, 0, u * 8, 1);
+    if (i < segments) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 export function buildBeltMeshes(curve, length) {
   const group = new THREE.Group();
-  const segs = Math.max(16, Math.min(64, Math.round(length * 4)));
+  const segs = Math.max(24, Math.min(96, Math.round(length * 6)));
   const bed = new THREE.Mesh(makeRibbonGeometry(curve, 0.44, 0, 0.0, segs), beltMat);
   bed.receiveShadow = true; group.add(bed);
   for (const s of [-1, 1]) {
     const rail = new THREE.Mesh(makeRibbonGeometry(curve, 0.065, s * 0.5, 0.07, segs), railMat);
     rail.castShadow = false; group.add(rail);
+    // vertical steel skirt guarding the belt edge
+    const skirt = new THREE.Mesh(makeSkirtGeometry(curve, s * 0.53, -0.07, 0.1, segs), legMat);
+    skirt.castShadow = true; skirt.receiveShadow = true; group.add(skirt);
   }
-  // belt supports
-  const p = new THREE.Vector3();
-  const nSupports = Math.max(1, Math.floor(length / 3.2));
+  // idler rollers under the belt give a dense mechanical rhythm
+  const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), p = new THREE.Vector3(), t = new THREE.Vector3(), q = new THREE.Quaternion();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const rollerGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.84, 18);
+  const nRollers = Math.max(4, Math.round(length / 1.15));
+  for (let i = 1; i < nRollers; i++) {
+    const u = i / nRollers;
+    curve.getPointAt(u, p); curve.getTangentAt(u, t);
+    side.crossVectors(t, up); if (side.lengthSq() < 1e-5) side.set(1, 0, 0); else side.normalize();
+    const roller = new THREE.Mesh(rollerGeo, legMat);
+    roller.position.set(p.x, p.y - 0.085, p.z);
+    q.setFromUnitVectors(yAxis, side);
+    roller.quaternion.copy(q);
+    group.add(roller);
+  }
+  // head and tail pulleys
+  for (const u of [0.015, 0.985]) {
+    curve.getPointAt(u, p); curve.getTangentAt(u, t);
+    side.crossVectors(t, up); if (side.lengthSq() < 1e-5) side.set(1, 0, 0); else side.normalize();
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.92, 24), legMat);
+    drum.position.set(p.x, p.y - 0.09, p.z);
+    drum.quaternion.setFromUnitVectors(yAxis, side);
+    drum.castShadow = true; group.add(drum);
+  }
+  // A-frame belt supports with foot pads and cross bracing
+  const nSupports = Math.max(1, Math.floor(length / 3.0));
   for (let i = 1; i <= nSupports; i++) {
     const u = i / (nSupports + 1);
-    curve.getPointAt(u, p);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 1, 5), legMat);
-    const h = Math.max(0.3, p.y + 0.3);
-    post.scale.y = h; post.position.set(p.x, p.y - h * 0.5, p.z);
-    group.add(post);
+    curve.getPointAt(u, p); curve.getTangentAt(u, t);
+    side.crossVectors(t, up); if (side.lengthSq() < 1e-5) side.set(1, 0, 0); else side.normalize();
+    const h = Math.max(0.35, p.y + 0.34);
+    const gy = p.y - h;
+    for (const s of [-1, 1]) {
+      const fx = p.x + side.x * s * 0.36, fz = p.z + side.z * s * 0.36;
+      addStrut(group, [p.x + side.x * s * 0.18, p.y - 0.06, p.z + side.z * s * 0.18], [fx, gy + 0.03, fz], 0.05, legMat, 12);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.07, 20), legMat);
+      pad.position.set(fx, gy + 0.035, fz); pad.castShadow = true; pad.receiveShadow = true; group.add(pad);
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 12), railMat);
+      bolt.position.set(fx, gy + 0.075, fz); group.add(bolt);
+    }
+    const braceY = p.y - h * 0.52;
+    addStrut(group, [p.x + side.x * 0.26, braceY, p.z + side.z * 0.26], [p.x - side.x * 0.26, braceY, p.z - side.z * 0.26], 0.035, legMat, 12);
+    // cross-beam carrying the idler rollers
+    addBox(group, 0.12, 0.1, 0.12, legMat, p.x, p.y - 0.16, p.z, Math.atan2(side.x, side.z));
   }
   return group;
 }
